@@ -17,12 +17,31 @@
     "chemins": ["src"]
   },
   "conteneur": {
-    "secrets": ["DATABASE_URL"],
-    "simulation": {}
+    "secrets": ["DATABASE_URL", "PAIEMENT_CLE_API"],
+    "variables": ["SITE_URL", "PAIEMENT_API_URL"],
+    "simulation": {
+      "services": ["node outils/psp-simule/serveur.mjs"],
+      "attendre": ["http://localhost:4010/sante"],
+      "env": {
+        "PAIEMENT_CLE_API": "cle-simulee-demonstration",
+        "PAIEMENT_API_URL": "http://localhost:4010",
+        "SITE_URL": "http://localhost:3000",
+        "PSP_SIMULE_PORT": "4010",
+        "PSP_SIMULE_URL_PUBLIQUE": "http://localhost:4010"
+      }
+    }
   },
   "preview": {
+    "services": ["node outils/psp-simule/serveur.mjs"],
+    "attendre": ["http://localhost:4010/sante"],
     "env": {
-      "HORLOGE_PILOTABLE": "oui"
+      "HORLOGE_PILOTABLE": "oui",
+      "PAIEMENT_CLE_API": "cle-simulee-demonstration",
+      "PAIEMENT_API_URL": "http://localhost:4010",
+      "SITE_URL": "http://localhost:3000",
+      "PSP_SIMULE_PORT": "4010",
+      "PSP_SIMULE_URL_PUBLIQUE": "http://localhost:4010",
+      "PSP_SIMULE_CONTROLES": "1"
     }
   },
   "cheminsSensibles": [
@@ -37,6 +56,14 @@
     {
       "motif": "src/reservation/**",
       "raison": "Réservation : unicité des créneaux, retenues, limites contre les abus, données personnelles (modèle de menaces, M11 à M14, M22, M23)"
+    },
+    {
+      "motif": "src/paiement/**",
+      "raison": "Paiement : montant, confirmation sur la parole du prestataire, idempotence, garde-fou de branchement (ADR 0001, modèle de menaces M4 à M10, M25)"
+    },
+    {
+      "motif": "src/app/reserver/paiement/**",
+      "raison": "Retour du prestataire sans paiement : libère la retenue du seul navigateur qui l'a faite"
     },
     {
       "motif": "src/app/api/**",
