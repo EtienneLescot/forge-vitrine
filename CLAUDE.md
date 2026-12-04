@@ -6,7 +6,7 @@ Personne ne lit le code de ce projet. L'opérateur travaille sur l'intention, la
 ## Le flux
 
 1. Un **besoin** est une issue écrite par le métier avec ses mots (formulaire « Besoin »).
-2. Skill **cadrer** : la note de cadrage, les maquettes (skill **maquette**, sur le design system du projet), puis les intentions.
+2. Skill **cadrer** : la note de cadrage, les maquettes (skill **maquette**, sur le design system du projet), puis les intentions. Pour un besoin à enjeux (argent, données personnelles, authentification, service extérieur, architecture), d'abord la skill **rechercher**, les ADR et le modèle de menaces, puis la skill **experts**.
 3. Une **intention** vit dans une issue. Elle passe au build seulement avec l'étiquette `prête`.
 4. Skill **démarrer** : figer l'intention dans un changement OpenSpec, écrire la spec, implémenter.
 5. Skill **livrer** : ouvrir la PR, lancer la revue IA, faire passer la CI, puis fusionner ou laisser décider l'opérateur selon le curseur.
@@ -17,7 +17,7 @@ Personne ne lit le code de ce projet. L'opérateur travaille sur l'intention, la
 - **Parle à l'opérateur de comportement, jamais de code.** Pas d'extrait de code, pas de nom de fichier ou de fonction s'il n'en a pas besoin pour décider. Il ne doit jamais avoir à ouvrir un fichier.
 - **Une PR porte un seul changement OpenSpec**, rattaché à une intention. Le code de l'application ne change pas sans changement OpenSpec.
 - **Chaque scénario ajouté ou modifié est cité par au moins un test.** Le titre du test contient l'identifiant entre crochets, par exemple `[reservation/reserver-une-salle-libre]`. `npx forge scenarios --list` donne les identifiants attendus.
-- **Les scénarios visibles par un utilisateur ont un test E2E Playwright.** Il est joué sur la preview et filmé : c'est la démo du dossier de preuves.
+- **Les scénarios visibles par un utilisateur ont un test E2E Playwright.** Il est joué sur la preview et filmé : c'est la démo du dossier de preuves. Il importe `test` et `expect` de `forge-kit/lib/demo.mjs`, passe chaque étape du scénario (« Quand… », « Alors… ») par `etape`, et encadre avec `montrer` ce que l'étape « Alors » vérifie. La configuration Playwright règle `video` avec `VIDEO` du même module, et `screenshot: 'on'`.
 - **Les commits suivent Conventional Commits.** Le hook Git ajoute les trailers `Forge-CLI`, `Forge-Model`, `Forge-Human` et `Forge-Session` ; ne les retire pas.
 - **Ne contourne jamais un contrôle.** Pas de `eslint-disable`, de `@ts-ignore`, de test sauté, de seuil abaissé ni de `--no-verify`. Si un contrôle te semble faux, dis-le à l'opérateur.
 - **Ne modifie jamais `intention.md`** dans un changement : c'est la copie figée qui sert de référence.
