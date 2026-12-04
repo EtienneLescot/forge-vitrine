@@ -50,6 +50,27 @@ export default async function Confirmation({
     );
   }
 
+  if (vue.type === "trop-tard") {
+    return (
+      <Coquille titre="Paiement arrivé trop tard">
+        <div className="conteneur grille-centree">
+          <section className="carte resultat" aria-labelledby="titre-retour">
+            <div className="resultat-icone" aria-hidden="true">
+              <Icone nom="horloge" />
+            </div>
+            <h2 id="titre-retour">Votre paiement est arrivé trop tard</h2>
+            <p className="intro">
+              Il est arrivé après la fin de votre retenue, et le créneau a été
+              réservé entre-temps&nbsp;: la réservation n&apos;est pas
+              confirmée. Appelez l&apos;atelier au {TELEPHONE_ATELIER} pour être
+              remboursé ou choisir un autre créneau.
+            </p>
+          </section>
+        </div>
+      </Coquille>
+    );
+  }
+
   const enAttente = vue.type === "en-attente";
   return (
     <Coquille

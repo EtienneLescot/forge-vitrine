@@ -27,8 +27,8 @@ import {
 } from "./prestataire";
 import {
   referenceCourte,
-  reservationConfirmeeDuNavigateur,
   vueDeLaConfirmation,
+  vueDeMaReservation,
 } from "./vues";
 
 const SITE = "https://atelier.example";
@@ -406,7 +406,35 @@ describe("confirmer au retour du client", () => {
     expect(tout).not.toContain(CHEZ_LE_PRESTATAIRE.nom);
   });
 
-  it("refuse une session payée qui porte une autre réservation, et ne confirme jamais deux réservations sur un créneau", async () => {
+  it("[paiement/la-confirmation-ne-se-fie-pas-a-l-adresse] une session payée qui porte la référence d'une autre réservation ne confirme rien, et lève une alerte", async () => {
+    const journal = vi.spyOn(console, "error").mockImplementation(() => {});
+    const retenue = await retenirCamille();
+    const autre = "00000000-0000-4000-8000-000000000000";
+    const parametres = parametresDeSession(
+      { ...retenue, reference: autre },
+      SITE,
+      new Date(),
+    );
+    const session = await clientStripe({
+      cleApi: "cle-simulee-demonstration",
+      api: { host: "127.0.0.1", port, protocol: "http" },
+      siteUrl: SITE,
+    }).checkout.sessions.create(parametres);
+    await db
+      .update(reservations)
+      .set({ sessionPaiement: session.id })
+      .where(eq(reservations.id, retenue.reference));
+    await payer(session.id);
+    expect(
+      await confirmerAuRetour(db, prestataire(), session.id, A_13H07),
+    ).toEqual({ statut: "en-attente", reference: retenue.reference });
+    expect((await ligneDe(retenue.reference)).etat).toBe("retenue");
+    expect(journal.mock.calls.flat().join("\n")).toMatch(
+      /alerte.*ne correspond pas à la réservation/,
+    );
+  });
+
+  it("payée après la fin de la retenue sur un créneau repris : jamais deux réservations sur un créneau, et la page le dit", async () => {
     const journal = vi.spyOn(console, "error").mockImplementation(() => {});
     const { reference, sessionId } = await partirPayer();
     await payer(sessionId);
@@ -432,10 +460,15 @@ describe("confirmer au retour du client", () => {
     );
     expect(
       await confirmerAuRetour(db, prestataire(), sessionId, A_13H22),
-    ).toEqual({
-      statut: "en-attente",
-      reference,
-    });
+    ).toEqual({ statut: "trop-tard", reference });
+    expect(
+      await vueDeLaConfirmation(
+        db,
+        branche(),
+        { sessionId, jetonCookie: COOKIE },
+        A_13H22,
+      ),
+    ).toEqual({ type: "trop-tard" });
     expect((await ligneDe(reference)).etat).toBe("expiree");
     expect(journal.mock.calls.flat().join("\n")).toMatch(/créneau .* repris/);
   });
@@ -543,6 +576,20 @@ describe("fermer la session quand la retenue prend fin", () => {
   });
 });
 
+describe("une session que le prestataire ne connaît plus", () => {
+  it("[paiement/la-retenue-se-termine-pendant-le-paiement] compte pour fermée : la tâche de fond ne la réessaie pas sans fin", async () => {
+    const { reference } = await partirPayer();
+    await db
+      .update(reservations)
+      .set({ sessionPaiement: "cs_test_inconnue_du_prestataire" })
+      .where(eq(reservations.id, reference));
+    expect(await fermerSessionsEchues(db, prestataire(), A_13H22)).toBe(1);
+    const ligne = await ligneDe(reference);
+    expect([ligne.etat, ligne.sessionFermeeLe]).toEqual(["expiree", A_13H22]);
+    expect(await fermerSessionsEchues(db, prestataire(), A_13H22)).toBe(0);
+  });
+});
+
 describe("la page de confirmation et le lien d'annulation", () => {
   it("[paiement/l-adresse-de-retour-ne-devoile-rien-dans-un-autre-navigateur] la réservation et le lien au seul navigateur de la réservation, une seule fois", async () => {
     const { reference, sessionId } = await partirPayer();
@@ -598,25 +645,66 @@ describe("la page de confirmation et le lien d'annulation", () => {
     ).toBeNull();
   });
 
-  it("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] « Ma réservation » retrouve la réservation confirmée à venir, au seul cookie de la réservation", async () => {
+  it("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] « Ma réservation » retrouve la réservation confirmée à venir, au seul cookie de la réservation, sans réafficher le lien", async () => {
     const { sessionId } = await partirPayer();
     await payer(sessionId);
-    await confirmerAuRetour(db, prestataire(), sessionId, A_13H07);
-    expect(
-      await reservationConfirmeeDuNavigateur(db, COOKIE, A_13H07),
-    ).toMatchObject({ prenom: "Camille", payeLe: "le 9 mars 2027 à 13 h 07" });
+    await vueDeLaConfirmation(
+      db,
+      branche(),
+      { sessionId, jetonCookie: COOKIE },
+      A_13H07,
+    );
+    const vue = await vueDeMaReservation(db, branche(), COOKIE, A_13H07);
+    expect(vue.confirmee?.reservation).toMatchObject({
+      prenom: "Camille",
+      payeLe: "le 9 mars 2027 à 13 h 07",
+    });
+    expect(vue.confirmee?.lienAnnulation).toBeNull();
     for (const autre of ["a".repeat(43), undefined, "x".repeat(101)]) {
-      expect(
-        await reservationConfirmeeDuNavigateur(db, autre, A_13H07),
-      ).toBeNull();
+      expect(await vueDeMaReservation(db, branche(), autre, A_13H07)).toEqual({
+        confirmee: null,
+        reprendre: null,
+      });
     }
     // Passé le créneau, elle ne s'affiche plus.
+    const apres = new Date("2027-03-11T16:00:00+01:00");
     expect(
-      await reservationConfirmeeDuNavigateur(
+      (await vueDeMaReservation(db, branche(), COOKIE, apres)).confirmee,
+    ).toBeNull();
+  });
+
+  it("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] payée puis onglet fermé avant le retour : « Ma réservation » relit le paiement, confirme, et montre le lien une fois", async () => {
+    const { reference, sessionId } = await partirPayer();
+    await payer(sessionId);
+    const vue = await vueDeMaReservation(db, branche(), COOKIE, A_13H07);
+    expect((await ligneDe(reference)).etat).toBe("confirmee");
+    expect(vue.confirmee?.lienAnnulation).toMatch(
+      new RegExp(`^${SITE}/annuler#[\\w-]{43}$`),
+    );
+    expect(
+      (await vueDeMaReservation(db, branche(), COOKIE, A_13H07)).confirmee
+        ?.lienAnnulation,
+    ).toBeNull();
+  });
+
+  it("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] quittée par « Précédent » sans payer : « Ma réservation » rend l'adresse de la session encore ouverte, pour reprendre le paiement", async () => {
+    const { url } = await partirPayer();
+    expect(await vueDeMaReservation(db, branche(), COOKIE, A_13H07)).toEqual({
+      confirmee: null,
+      reprendre: url,
+    });
+    // Le prestataire injoignable, rien à reprendre, rien de cassé.
+    expect(
+      await vueDeMaReservation(
         db,
+        branche(prestataire({ port: 1, reessais: 0 })),
         COOKIE,
-        new Date("2027-03-11T16:00:00+01:00"),
+        A_13H07,
       ),
+    ).toEqual({ confirmee: null, reprendre: null });
+    // La retenue terminée, plus rien à reprendre.
+    expect(
+      (await vueDeMaReservation(db, branche(), COOKIE, A_13H22)).reprendre,
     ).toBeNull();
   });
 

@@ -49,7 +49,8 @@ export default async function Coordonnees({
             <h2 id="titre-indisponible">Ce créneau n&apos;est plus proposé</h2>
             <p className="sous-titre">
               Il vient d&apos;être réservé, ou il commence dans moins de
-              2&nbsp;h.
+              2&nbsp;h. Si vous venez de le retenir, reprenez votre paiement
+              depuis <a href="/reserver/ma-reservation">Ma réservation</a>.
             </p>
             <a className="bouton bouton-principal" href="/reserver">
               Choisir un autre créneau

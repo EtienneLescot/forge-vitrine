@@ -108,7 +108,7 @@ export function CarteDuLien({
             <strong>{creneau.limiteAnnulation}</strong>.{" "}
             {lien
               ? "Ce lien est personnel : ne le partagez pas. Il ne vous sera montré qu'une fois."
-              : "Votre lien d'annulation vous a été montré une seule fois, à la confirmation. Vous pouvez aussi appeler l'atelier au " +
+              : "Votre lien d'annulation vous a été montré une seule fois. Vous pouvez aussi appeler l'atelier au " +
                 telephone +
                 "."}
           </p>

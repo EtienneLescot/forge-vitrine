@@ -68,6 +68,20 @@ function reduire(session: Stripe.Checkout.Session): SessionLue {
   };
 }
 
+function sessionInconnue(id: string): SessionLue {
+  return {
+    id,
+    statut: "expired",
+    payee: false,
+    montant: null,
+    devise: null,
+    reference: null,
+    referenceMetadonnee: null,
+    paiement: null,
+    url: null,
+  };
+}
+
 export type ReglagesDuClient = {
   /** Le délai d'attente d'un appel, en millisecondes : 8 s, loin des 80 s par défaut du SDK. */
   readonly delaiMs?: number;
@@ -112,10 +126,12 @@ export function prestataireStripe(stripe: Stripe): Prestataire {
       try {
         return reduire(await stripe.checkout.sessions.expire(id));
       } catch (erreur) {
-        // Une session qui n'est plus ouverte (payée, ou déjà expirée) ne s'expire pas : on la relit.
-        if ((erreur as { type?: string }).type !== "StripeInvalidRequestError")
-          throw indisponible(erreur);
+        const e = erreur as { type?: string; statusCode?: number };
+        if (e.type !== "StripeInvalidRequestError") throw indisponible(erreur);
+        // Une session que le prestataire ne connaît pas ne peut pas être payée : elle compte pour fermée.
+        if (e.statusCode === 404) return sessionInconnue(id);
       }
+      // Une session qui n'est plus ouverte (payée, ou déjà expirée) ne s'expire pas : on la relit.
       return this.lire(id);
     },
   };

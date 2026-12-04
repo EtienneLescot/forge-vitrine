@@ -8,7 +8,8 @@ import {
 import { Coquille } from "@/composants/parcours/coquille";
 import { CreneauChoisi } from "@/composants/parcours/recapitulatif";
 import { getDb } from "@/db/client";
-import { reservationConfirmeeDuNavigateur } from "@/paiement/vues";
+import { prestataireDuServeur } from "@/paiement/prestataire";
+import { vueDeMaReservation } from "@/paiement/vues";
 import { COOKIE_RESERVATION } from "@/reservation/demande-de-retenue";
 import { maintenant } from "@/reservation/horloge";
 import { ACOMPTE, TELEPHONE_ATELIER } from "@/reservation/offre";
@@ -30,13 +31,22 @@ export default async function MaReservation() {
   const jeton = (await cookies()).get(COOKIE_RESERVATION)?.value;
   const db = getDb();
   const instant = maintenant();
-  const confirmee = await reservationConfirmeeDuNavigateur(db, jeton, instant);
+  const { confirmee, reprendre } = await vueDeMaReservation(
+    db,
+    prestataireDuServeur(),
+    jeton,
+    instant,
+  );
   if (confirmee) {
     return (
       <Coquille>
         <div className="conteneur grille-centree">
-          <ReservationConfirmee reservation={confirmee} />
-          <CarteDuLien reservation={confirmee} lien={null} surMaReservation />
+          <ReservationConfirmee reservation={confirmee.reservation} />
+          <CarteDuLien
+            reservation={confirmee.reservation}
+            lien={confirmee.lienAnnulation}
+            surMaReservation
+          />
         </div>
       </Coquille>
     );
@@ -119,6 +129,12 @@ export default async function MaReservation() {
             Pour toute question, appelez l&apos;atelier au {TELEPHONE_ATELIER}.
           </p>
           <div className="boutons">
+            {vue.enCours && reprendre && (
+              <a className="bouton bouton-principal" href={reprendre}>
+                <Icone nom="cadenas" />
+                Reprendre le paiement
+              </a>
+            )}
             <a className="bouton bouton-contour-vert" href="/reserver">
               Voir les créneaux
             </a>

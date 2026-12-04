@@ -12,7 +12,11 @@ import {
   ecrireHeureDe,
   ecrireJourEtMois,
 } from "@/reservation/temps";
-import { confirmerAuRetour, emettreJetonDAnnulation } from "./paiement";
+import {
+  confirmerAuRetour,
+  emettreJetonDAnnulation,
+  paiementEnCoursDuNavigateur,
+} from "./paiement";
 import type { Prestataire } from "./prestataire";
 
 export type ReservationAffichee = {
@@ -70,6 +74,7 @@ function afficher(l: Ligne, maintenant: Date): ReservationAffichee | null {
 
 export type VueDeLaConfirmation =
   | { readonly type: "en-attente" }
+  | { readonly type: "trop-tard" }
   | { readonly type: "ailleurs" }
   | {
       readonly type: "confirmee";
@@ -94,6 +99,7 @@ export async function vueDeLaConfirmation(
     demande.sessionId,
     maintenant,
   );
+  if (issue.statut === "trop-tard") return { type: "trop-tard" };
   if (issue.statut !== "confirmee") return { type: "en-attente" };
   const [ligne] = await db
     .select(CHAMPS)
@@ -117,24 +123,59 @@ export async function vueDeLaConfirmation(
   };
 }
 
-/** La réservation confirmée à venir de ce navigateur, la plus récente ; null sans cookie ou sans réservation. */
-export async function reservationConfirmeeDuNavigateur(
+export type VueDeMaReservation = {
+  /** La réservation confirmée à venir, avec son lien d'annulation s'il n'a encore jamais été montré. */
+  readonly confirmee: {
+    readonly reservation: ReservationAffichee;
+    readonly lienAnnulation: string | null;
+  } | null;
+  /** L'adresse de la session de paiement encore ouverte de la retenue en cours, pour reprendre le paiement. */
+  readonly reprendre: string | null;
+};
+
+/**
+ * « Ma réservation » : relit d'abord chez le prestataire le paiement de la retenue en cours (payé
+ * puis onglet fermé : confirmé ; abandonné par « Précédent » : reprenable), puis rend la réservation
+ * confirmée à venir. Un lien d'annulation jamais montré l'est ici, une seule fois.
+ */
+export async function vueDeMaReservation(
   db: Db,
+  branche: { prestataire: Prestataire; siteUrl: string } | null,
   jeton: string | undefined,
   maintenant: Date,
-): Promise<ReservationAffichee | null> {
-  if (!jeton || jeton.length > 100) return null;
+): Promise<VueDeMaReservation> {
+  if (!jeton || jeton.length > 100) return { confirmee: null, reprendre: null };
+  const cookieHache = empreinte(jeton);
+  const enCours = await paiementEnCoursDuNavigateur(
+    db,
+    branche?.prestataire ?? null,
+    cookieHache,
+    maintenant,
+  );
   const [ligne] = await db
     .select(CHAMPS)
     .from(reservations)
     .where(
       and(
-        eq(reservations.cookieHache, empreinte(jeton)),
+        eq(reservations.cookieHache, cookieHache),
         eq(reservations.etat, "confirmee"),
         gt(reservations.creneau, maintenant),
       ),
     )
     .orderBy(desc(reservations.acomptePayeLe))
     .limit(1);
-  return ligne ? afficher(ligne, maintenant) : null;
+  const affichee = ligne ? afficher(ligne, maintenant) : null;
+  const reprendre = enCours?.statut === "ouverte" ? enCours.url : null;
+  if (!affichee) return { confirmee: null, reprendre };
+  const nouveau =
+    branche && !affichee.creneau.moinsDe24h
+      ? await emettreJetonDAnnulation(db, ligne.id, cookieHache)
+      : null;
+  return {
+    confirmee: {
+      reservation: affichee,
+      lienAnnulation: nouveau ? `${branche?.siteUrl}/annuler#${nouveau}` : null,
+    },
+    reprendre,
+  };
 }

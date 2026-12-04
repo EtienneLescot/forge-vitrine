@@ -8,7 +8,7 @@ Le paiement de l'acompte de 20 € qui confirme une réservation de révision à
 
 ### Requirement: Ouvrir une session de paiement de 20 € fixée par le serveur
 
-Le départ vers le paiement SHALL ouvrir, chez le prestataire de paiement, une session de paiement par carte de 20,00 € en euros ; le montant et la devise MUST être fixés par le serveur, jamais lus depuis le navigateur. La session MUST porter la référence de la réservation, être créée avec une clé d'idempotence propre à la retenue, et ne plus pouvoir être payée une fois la retenue terminée.
+Le départ vers le paiement SHALL ouvrir, chez le prestataire, une session de paiement par carte de 20,00 € en euros, fixés par le serveur, jamais lus depuis le navigateur. La session MUST porter la référence de la réservation, être créée avec une clé d'idempotence propre à la retenue, et être fermée chez le prestataire à la fin de la retenue, au plus tard au passage suivant de la tâche de fond. Un paiement arrivé entre-temps sur un créneau repris MUST NOT être confirmé.
 
 #### Scenario: Une seule session par retenue, même rejouée
 
@@ -91,7 +91,7 @@ La page de confirmation SHALL afficher, au seul navigateur qui porte le cookie d
 
 ### Requirement: Retrouver sa réservation et ne montrer le lien d'annulation qu'une fois
 
-« Ma réservation » SHALL réafficher la réservation sur le navigateur qui l'a faite, jusqu'au créneau, même après la fermeture de l'onglet. Le lien d'annulation MUST porter un jeton aléatoire d'au moins 128 bits, gardé seulement haché et transporté dans le fragment de l'adresse : il n'est montré qu'une fois, et « Ma réservation » ne le réaffiche pas.
+« Ma réservation » SHALL réafficher la réservation sur le navigateur qui l'a faite, jusqu'au créneau, même après la fermeture de l'onglet, et permettre de reprendre un paiement en cours. Le lien d'annulation MUST porter un jeton aléatoire d'au moins 128 bits, gardé seulement haché et transporté dans le fragment de l'adresse : il n'est montré qu'une fois, à la confirmation ou, s'il n'y a jamais été vu, dans « Ma réservation ».
 
 #### Scenario: Retrouver sa réservation après avoir fermé l'onglet
 

@@ -538,3 +538,42 @@ test("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] après avoi
     },
   );
 });
+
+test("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] revenue par « Précédent » sans payer, Camille reprend le paiement depuis « Ma réservation »", async ({
+  page,
+}) => {
+  await etape(
+    page,
+    "Étant donné que Camille Roux a quitté la page de paiement par « Précédent », sans payer",
+    async () => {
+      await partirPayer(page);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/reserver\/coordonnees/);
+      await expect(
+        page.getByRole("heading", { name: "Ce créneau n'est plus proposé" }),
+      ).toBeVisible();
+    },
+  );
+  await etape(page, "Quand elle va dans « Ma réservation »", () =>
+    page.locator("main").getByRole("link", { name: "Ma réservation" }).click(),
+  );
+  await etape(
+    page,
+    "Alors elle reprend le paiement, et sa réservation est confirmée",
+    async () => {
+      const reprendre = page.getByRole("link", {
+        name: "Reprendre le paiement",
+      });
+      await expect(
+        page.getByRole("heading", { name: "Retenu jusqu'à 13 h 22" }),
+      ).toBeVisible();
+      await montrer(page, reprendre);
+      await reprendre.click();
+      await expect(page).toHaveURL(/\/pay\/cs_/);
+      await payerAvecLaCarte(page, CARTES.acceptee);
+      await expect(confirmee(page)).toBeVisible();
+      await expect(champDuLien(page)).toHaveValue(/\/annuler#[\w-]{43}$/);
+      await montrer(page, confirmee(page));
+    },
+  );
+});

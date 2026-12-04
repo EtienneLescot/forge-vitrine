@@ -2,7 +2,18 @@
 // parole du prestataire, fermer la session quand la retenue prend fin. Chaque changement d'état est
 // une mise à jour conditionnelle : rejouée, elle ne fait rien de plus (ADR 0001 et 0002).
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { reservations } from "@/db/schema";
 import { decrireCreneau } from "@/reservation/description";
@@ -150,6 +161,8 @@ export async function ouvrirSessionDePaiement(
 export type IssueDeConfirmation =
   | { readonly statut: "confirmee"; readonly reference: string }
   | { readonly statut: "en-attente"; readonly reference: string }
+  /** Payée après la fin de la retenue, sur un créneau repris : jamais confirmée. */
+  | { readonly statut: "trop-tard"; readonly reference: string }
   | { readonly statut: "inconnue" };
 
 type Reservation = { id: string; etat: string };
@@ -222,7 +235,7 @@ async function confirmerSiPayee(
     console.error(
       `Paiement : alerte, la session ${session.id} est payée mais le créneau de la réservation ${reference} a été repris ; remboursement à faire.`,
     );
-    return { statut: "en-attente", reference };
+    return { statut: "trop-tard", reference };
   }
   if (confirmees.length === 1) return { statut: "confirmee", reference };
   const [actuelle] = await db
@@ -331,6 +344,8 @@ export async function fermerSessionsEchues(
         ),
       ),
     )
+    // Les plus récentes d'abord : une session que le prestataire ne ferme jamais ne bloque pas les autres.
+    .orderBy(desc(reservations.retenueJusqua))
     .limit(50);
   for (const r of aFermer) {
     await fermerSession(
@@ -342,6 +357,54 @@ export async function fermerSessionsEchues(
     );
   }
   return aFermer.length;
+}
+
+export type PaiementEnCours =
+  | { readonly statut: "confirmee" }
+  | { readonly statut: "ouverte"; readonly url: string };
+
+/**
+ * Le paiement de la retenue en cours de ce navigateur, relu chez le prestataire : confirmé s'il est
+ * payé (le client a fermé l'onglet avant d'être ramené), ou l'adresse de la session encore ouverte,
+ * pour reprendre le paiement (bouton « Précédent », onglet fermé). Null sans retenue en cours.
+ */
+export async function paiementEnCoursDuNavigateur(
+  db: Db,
+  prestataire: Prestataire | null,
+  cookieHache: string,
+  maintenant: Date,
+): Promise<PaiementEnCours | null> {
+  const [r] = await db
+    .select({
+      id: reservations.id,
+      etat: reservations.etat,
+      sessionPaiement: reservations.sessionPaiement,
+    })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.cookieHache, cookieHache),
+        eq(reservations.etat, "retenue"),
+        gt(reservations.retenueJusqua, maintenant),
+        isNotNull(reservations.sessionPaiement),
+      ),
+    )
+    .orderBy(desc(reservations.creeLe))
+    .limit(1);
+  if (!r?.sessionPaiement || !prestataire) return null;
+  let session: SessionLue;
+  try {
+    session = await prestataire.lire(r.sessionPaiement);
+  } catch {
+    return null;
+  }
+  if (session.statut === "complete") {
+    const issue = await confirmerSiPayee(db, r, session, maintenant);
+    return issue.statut === "confirmee" ? { statut: "confirmee" } : null;
+  }
+  return session.statut === "open" && session.url
+    ? { statut: "ouverte", url: session.url }
+    : null;
 }
 
 export type IssueDuRetour =

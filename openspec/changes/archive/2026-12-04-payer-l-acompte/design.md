@@ -86,7 +86,8 @@ Le jeton (32 octets aléatoires, 256 bits) naît quand le navigateur qui porte l
 ### 8. Les pages
 
 - **Confirmation** (maquettes 4 et 4 sur téléphone) : au navigateur de la réservation, « Votre révision est réservée », le rendez-vous, l'adresse, l'acompte payé avec sa date, les 39 €, la référence courte (dérivée de la référence opaque, `R-XXXX-XX`), le contact, puis la carte du lien d'annulation avec « Copier le lien », « Imprimer ou enregistrer le récapitulatif » et « Ma réservation sur cet appareil ». Ailleurs, un message neutre.
-- **Ma réservation** (`/reserver/ma-reservation`, qui remplace la page de la retenue) : la réservation confirmée à venir du navigateur, sinon la retenue en cours ou terminée ; un lien « Ma réservation » au pied des pages de la réservation et de l'accueil.
+- **Ma réservation** (`/reserver/ma-reservation`, qui remplace la page de la retenue) : elle relit d'abord chez le prestataire la session de la retenue en cours du navigateur. Payée (le client a fermé l'onglet avant d'être ramené), la réservation est confirmée et le lien d'annulation, jamais montré, l'est ici une fois. Encore ouverte (bouton « Précédent », onglet fermé), « Reprendre le paiement » mène à son adresse, celle que le prestataire a rendue. Puis la réservation confirmée à venir, sinon la retenue en cours ou terminée ; un lien « Ma réservation » au pied des pages de la réservation et de l'accueil.
+- **Paiement arrivé trop tard** : payée dans la minute qui suit la fin de la retenue, sur un créneau repris entre-temps, la session n'est jamais confirmée ; la page de retour le dit et donne le téléphone de l'atelier, le remboursement automatique venant avec #16. Une session que le prestataire ne connaît pas (404) compte pour fermée, et la tâche de fond prend les sessions les plus récentes d'abord.
 - L'impression masque l'en-tête, le pied et les boutons.
 - Tout passe par les tokens du design system ; aucune ressource tierce.
 
