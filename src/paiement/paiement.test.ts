@@ -25,7 +25,11 @@ import {
   prestataireStripe,
   type Prestataire,
 } from "./prestataire";
-import { referenceCourte, vueDeLaConfirmation } from "./vues";
+import {
+  referenceCourte,
+  reservationConfirmeeDuNavigateur,
+  vueDeLaConfirmation,
+} from "./vues";
 
 const SITE = "https://atelier.example";
 const A_13H07 = new Date("2027-03-09T13:07:00+01:00");
@@ -591,6 +595,28 @@ describe("la page de confirmation et le lien d'annulation", () => {
     });
     expect(
       await emettreJetonDAnnulation(db, reference, empreinte(COOKIE)),
+    ).toBeNull();
+  });
+
+  it("[paiement/retrouver-sa-reservation-apres-avoir-ferme-l-onglet] « Ma réservation » retrouve la réservation confirmée à venir, au seul cookie de la réservation", async () => {
+    const { sessionId } = await partirPayer();
+    await payer(sessionId);
+    await confirmerAuRetour(db, prestataire(), sessionId, A_13H07);
+    expect(
+      await reservationConfirmeeDuNavigateur(db, COOKIE, A_13H07),
+    ).toMatchObject({ prenom: "Camille", payeLe: "le 9 mars 2027 à 13 h 07" });
+    for (const autre of ["a".repeat(43), undefined, "x".repeat(101)]) {
+      expect(
+        await reservationConfirmeeDuNavigateur(db, autre, A_13H07),
+      ).toBeNull();
+    }
+    // Passé le créneau, elle ne s'affiche plus.
+    expect(
+      await reservationConfirmeeDuNavigateur(
+        db,
+        COOKIE,
+        new Date("2027-03-11T16:00:00+01:00"),
+      ),
     ).toBeNull();
   });
 

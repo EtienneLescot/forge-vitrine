@@ -6,6 +6,7 @@ import { baseDeTest } from "@/db/test-db";
 import { retenir } from "./retenue";
 import {
   demarrerTacheDeFond,
+  passerMaintenant,
   passer,
   prendreBail,
   TACHE,
@@ -149,6 +150,23 @@ describe("la tache de fond", () => {
     );
     clearInterval(minuterie);
     vi.useRealTimers();
+  });
+});
+
+describe("le passage à la demande", () => {
+  it("fait passer la tâche tout de suite, comme le passage de la minute", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const insert = vi.fn(() => {
+      throw new Error("base coupée");
+    });
+    const minuterie = demarrerTacheDeFond(
+      () => ({ insert }) as unknown as Db,
+      () => A_13H07,
+    );
+    const avant = insert.mock.calls.length;
+    expect(await passerMaintenant()).toBe(true);
+    expect(insert.mock.calls).toHaveLength(avant + 1);
+    clearInterval(minuterie);
   });
 });
 
