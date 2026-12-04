@@ -38,7 +38,7 @@ Le détail sourcé est dans la note de recherche.
    - les sessions des réservations en attente de paiement, et des retenues expirées depuis moins de 24 h ;
    - les remboursements non terminés, y compris ceux restés en attente faute de solde [42] ;
    - les remboursements des réservations payées, jusqu'à 30 jours après le créneau, pour repérer un remboursement fait hors de l'application, par exemple depuis le tableau de bord de Stripe ;
-   - les contestations, jusqu'à 120 jours après le créneau : pour un rendez-vous payé d'avance, le délai de contestation court à partir de la date du rendez-vous [47].
+   - les contestations, par les événements `charge.dispute.created` lus depuis le dernier passage [43] ; une réservation reste surveillée jusqu'à 120 jours après son créneau, car pour un rendez-vous payé d'avance le délai de contestation court à partir de la date du rendez-vous [47].
 
    Après une restauration de la base, elle relit en plus les événements depuis l'instant de la sauvegarde ; Stripe les garde 30 jours [43] (ADR 0003).
 
@@ -98,7 +98,7 @@ Le bouton de retour mène à `cancel_url`. Une session expirée affiche « Cette
 
 ### Les avis
 
-- **Événements** [9] : `checkout.session.completed`, `checkout.session.expired`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`.
+- **Événements** [9] : `checkout.session.completed`, `checkout.session.expired`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, et `payment_intent.payment_failed`, que la page simulée émet à chaque carte refusée : c'est la source de l'alerte sur les cartes refusées (ADR 0003).
 - **Enveloppe** : `id`, `object: event`, `type`, `created`, `api_version`, `livemode: false`, `data.object`, instantané complet de l'objet.
 - **Signature** [4] : en-tête `Stripe-Signature: t=<horodatage>,v1=<signature>`, où la signature est le HMAC SHA-256, en hexadécimal, de la chaîne `<horodatage>.<corps brut>` avec le secret de l'endpoint. Pendant une rotation, une signature `v1` par secret actif.
 - **Livraison** : `POST` JSON vers l'adresse configurée ; tout code autre que `2xx` déclenche des réessais avec un délai croissant, sur une échelle de temps raccourcie pour les tests ; nouvelle signature et nouvel horodatage à chaque tentative [4].
@@ -126,7 +126,7 @@ Le code d'intégration ne change pas. Les règles métier peuvent changer après
 2. **Les intentions manquantes**, chacune cadrée puis construite : la confirmation de la réservation par e-mail, support durable exigé par la loi (note de recherche, section 7) ; la fonction de rétractation en ligne ; la vue de l'atelier (ADR 0002, « Les gestes de l'atelier »).
 3. **Données personnelles** (hors code) : Claire valide les durées de conservation, tient le registre, relit la mention d'information ; un contrat de sous-traitance est signé avec l'hébergeur ; une procédure répond aux demandes d'accès et d'effacement (modèle de menaces, D2 à D5).
 4. **Le compte** : Claire ouvre le compte Stripe de l'atelier et passe la vérification de l'entreprise. Les accès au tableau de bord sont nominatifs, avec authentification forte et rôles minimaux ; un changement du compte de versement déclenche une alerte ; le rythme des versements garde une réserve sur le solde pour les remboursements [42].
-5. **Les clés de test** : l'opérateur crée, dans l'environnement de test de Stripe, une clé d'API limitée aux sessions Checkout, aux remboursements et à la lecture des événements [10], et un endpoint d'avis pour les six événements ; on rejoue toute la suite de bout en bout contre Stripe, ce qui prouve la fidélité du simulateur.
+5. **Les clés de test** : l'opérateur crée, dans l'environnement de test de Stripe, une clé d'API limitée aux sessions Checkout, aux remboursements et à la lecture des événements [10], et un endpoint d'avis pour les sept événements ; on rejoue toute la suite de bout en bout contre Stripe, ce qui prouve la fidélité du simulateur.
 6. **Les clés de production** : l'opérateur crée la clé limitée de production et l'endpoint d'avis de production à l'adresse publique de l'application ; une politique d'accès limite la clé aux adresses de sortie de l'hébergeur, si elles sont fixes [10] (ADR 0003).
 7. **Les secrets** : l'opérateur les dépose dans l'environnement GitHub `production` et vide `PAIEMENT_API_URL` (ADR 0003).
 8. **La mise en service** passe par la porte habituelle : approbation de l'environnement `production` par l'opérateur.

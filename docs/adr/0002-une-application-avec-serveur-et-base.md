@@ -90,6 +90,8 @@ La libération des retenues échues (chaque minute), la réconciliation avec le 
 - **Une seule instance à la fois** : un bail en base, qui expire de lui-même si l'instance qui le tient se fige. Pas de verrou de session, qui ne survit pas à un pool de connexions partagées par transaction.
 - **Elles sont idempotentes**, et chacune publie l'heure de son dernier passage et son issue, que le contrôle de santé expose ; au-delà de deux périodes sans passage, une alerte part (ADR 0003). Le contrôle distingue « la tâche ne tourne pas » de « elle tourne, mais le prestataire répond en erreur ». Un retard est signalé, mais ne fait jamais échouer le contrôle de vie du conteneur : une panne de Stripe ne doit pas faire redémarrer l'application en boucle, ni tomber la page d'accueil.
 - **La purge des données personnelles** (modèle de menaces, D2) est la troisième tâche de fond : chaque nuit et au démarrage, pour qu'une base restaurée ne fasse pas revenir des données déjà purgées. Elle publie aussi l'heure de son dernier passage.
+- **L'export du journal comptable** est la quatrième : chaque mois, vers le stockage séparé de l'hébergeur (ADR 0003) ; un mois manquant déclenche une alerte.
+- **La réservation en ligne peut être fermée** par un interrupteur en base, sans redéploiement, réservé à l'opérateur : il sert pendant une restauration (ADR 0003) ; les pages affichent alors le téléphone de l'atelier.
 
 ### Les gestes de l'atelier
 
