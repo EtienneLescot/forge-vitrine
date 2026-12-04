@@ -182,7 +182,7 @@ export type VueDeMaReservation = {
   readonly nonConfirmee?: ReservationNonConfirmee | null;
 };
 
-export const REMBOURSEMENTS = {
+const REMBOURSEMENTS = {
   remboursement_en_cours: "demande",
   remboursee: "effectue",
   remboursement_echec: "echec",

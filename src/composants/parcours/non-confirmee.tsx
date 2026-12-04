@@ -140,7 +140,7 @@ export function ReservationAnnulee({
         </p>
       )}
       <div className="boutons">
-        <a className="bouton bouton-principal" href="/reserver">
+        <a className="bouton bouton-vert" href="/reserver">
           Réserver un autre créneau
         </a>
       </div>
