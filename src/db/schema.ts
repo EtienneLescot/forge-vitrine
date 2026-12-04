@@ -49,6 +49,20 @@ export const reservations = pgTable(
     accordMoinsDe24h: boolean("accord_moins_de_24h").notNull().default(false),
     creeLe: instant("cree_le").notNull(),
     coordonneesEffaceesLe: instant("coordonnees_effacees_le"),
+    /** L'identifiant de la session de paiement ouverte chez le prestataire au départ vers le paiement. */
+    sessionPaiement: text("session_paiement"),
+    /** L'instant où la session est fermée chez le prestataire ; nul tant qu'elle peut encore être payée. */
+    sessionFermeeLe: instant("session_fermee_le"),
+    /** Le paiement chez le prestataire (payment_intent), écrit à la confirmation. */
+    paiement: text("paiement"),
+    /** L'acompte encaissé, en centimes, et sa devise, relus chez le prestataire à la confirmation. */
+    acompteCentimes: integer("acompte_centimes"),
+    acompteDevise: text("acompte_devise"),
+    acomptePayeLe: instant("acompte_paye_le"),
+    /** Pourquoi la retenue a pris fin sans paiement ; le journal le reprend. */
+    motifExpiration: text("motif_expiration"),
+    /** L'empreinte SHA-256 du jeton d'annulation ; le jeton lui-même n'est montré qu'une fois. */
+    jetonAnnulationHache: text("jeton_annulation_hache"),
   },
   (t) => [
     check("etat_connu", sql`${t.etat} in ('retenue', 'confirmee', 'expiree')`),
@@ -58,6 +72,14 @@ export const reservations = pgTable(
         or (${t.prenom} is null and ${t.nom} is null and ${t.email} is null and ${t.telephone} is null and ${t.coordonneesEffaceesLe} is not null)`,
     ),
     check("retenue_coherente", sql`${t.retenueJusqua} > ${t.creeLe}`),
+    // Une réservation confirmée l'est par un paiement de 20,00 € en euros, relu chez le prestataire.
+    check(
+      "confirmee_payee",
+      sql`${t.etat} <> 'confirmee' or (${t.sessionPaiement} is not null and ${t.paiement} is not null and ${t.acompteCentimes} = 2000 and ${t.acompteDevise} = 'eur' and ${t.acomptePayeLe} is not null)`,
+    ),
+    uniqueIndex("reservations_par_session")
+      .on(t.sessionPaiement)
+      .where(sql`session_paiement is not null`),
     // Un créneau, une réservation active : la seconde est refusée par la base, même à la même seconde.
     uniqueIndex("reservations_un_creneau_actif")
       .on(t.creneau)
