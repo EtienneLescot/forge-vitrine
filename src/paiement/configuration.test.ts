@@ -51,6 +51,7 @@ describe("le garde-fou de branchement du prestataire", () => {
       cleApi: DEMO,
       api: { host: "localhost", port: 4010, protocol: "http" },
       siteUrl: "http://localhost:3000",
+      secretAvis: null,
     });
   });
 
@@ -138,7 +139,37 @@ describe("le garde-fou de branchement du prestataire", () => {
         PAIEMENT_CLE_API: DEMO,
         PAIEMENT_API_URL: SIMULATEUR,
         SITE_URL: "http://localhost:3000",
+        PAIEMENT_SECRET_AVIS: "secret-avis-demonstration",
       }),
     ).not.toThrow();
+  });
+
+  it("[exploitation/refuser-de-demarrer-sur-un-mauvais-branchement] en production, refuse de démarrer sans secret des avis, sans afficher la clé ; ailleurs, démarre sans avis", () => {
+    const sansSecret = {
+      NODE_ENV: "production",
+      PAIEMENT_CLE_API: DEMO,
+      PAIEMENT_API_URL: SIMULATEUR,
+      SITE_URL: "http://localhost:3000",
+    };
+    let message = "";
+    try {
+      verifierBranchementAuDemarrage({
+        ...sansSecret,
+        PAIEMENT_SECRET_AVIS: " ",
+      });
+    } catch (erreur) {
+      message = (erreur as Error).message;
+    }
+    expect(message).toMatch(/PAIEMENT_SECRET_AVIS n'est pas défini/);
+    expect(message).not.toContain(DEMO);
+    expect(() =>
+      verifierBranchementAuDemarrage({ ...sansSecret, NODE_ENV: "test" }),
+    ).not.toThrow();
+    expect(
+      lireConfigurationDuPaiement({
+        ...sansSecret,
+        PAIEMENT_SECRET_AVIS: " secret-avis-demonstration ",
+      }).secretAvis,
+    ).toBe("secret-avis-demonstration");
   });
 });

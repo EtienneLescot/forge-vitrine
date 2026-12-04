@@ -6,6 +6,7 @@ import {
   ReservationConfirmee,
 } from "@/composants/parcours/confirmation";
 import { Coquille } from "@/composants/parcours/coquille";
+import { ReservationNonConfirmeeAffichee } from "@/composants/parcours/non-confirmee";
 import { CreneauChoisi } from "@/composants/parcours/recapitulatif";
 import { getDb } from "@/db/client";
 import { prestataireDuServeur } from "@/paiement/prestataire";
@@ -31,7 +32,7 @@ export default async function MaReservation() {
   const jeton = (await cookies()).get(COOKIE_RESERVATION)?.value;
   const db = getDb();
   const instant = maintenant();
-  const { confirmee, reprendre } = await vueDeMaReservation(
+  const { confirmee, reprendre, nonConfirmee } = await vueDeMaReservation(
     db,
     prestataireDuServeur(),
     jeton,
@@ -52,6 +53,15 @@ export default async function MaReservation() {
     );
   }
   const vue = await vueDeLaRetenue(db, jeton, instant);
+  if (nonConfirmee && !vue?.enCours) {
+    return (
+      <Coquille>
+        <div className="conteneur grille-centree">
+          <ReservationNonConfirmeeAffichee reservation={nonConfirmee} />
+        </div>
+      </Coquille>
+    );
+  }
 
   if (!vue) {
     return (

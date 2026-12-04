@@ -12,6 +12,8 @@ const PORT_BASE = 5440;
 // Sur le poste, un port à part, pour ne pas croiser un autre service local ; les scénarios le lisent.
 const PORT_PRESTATAIRE = 4410;
 const PRESTATAIRE = `http://localhost:${PORT_PRESTATAIRE}`;
+// La même valeur de démonstration que la preview : elle ne ressemble à aucun secret réel.
+const SECRET_AVIS = "secret-avis-demonstration";
 if (local) process.env.PSP_SIMULE_URL_PUBLIQUE = PRESTATAIRE;
 
 export default defineConfig({
@@ -42,6 +44,8 @@ export default defineConfig({
             PSP_SIMULE_PORT: String(PORT_PRESTATAIRE),
             PSP_SIMULE_URL_PUBLIQUE: PRESTATAIRE,
             PSP_SIMULE_CONTROLES: "1",
+            PSP_WEBHOOK_URL: `http://localhost:${PORT_APPLICATION}/api/paiement/avis`,
+            PSP_SECRET_WEBHOOK: SECRET_AVIS,
           },
         },
         {
@@ -57,6 +61,7 @@ export default defineConfig({
             DATABASE_POOL_MAX: "1",
             HORLOGE_PILOTABLE: "oui",
             PAIEMENT_CLE_API: "cle-simulee-demonstration",
+            PAIEMENT_SECRET_AVIS: SECRET_AVIS,
             PAIEMENT_API_URL: PRESTATAIRE,
             SITE_URL: `http://localhost:${PORT_APPLICATION}`,
           },

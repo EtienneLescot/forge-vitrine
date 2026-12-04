@@ -1,6 +1,7 @@
 // Le prestataire de paiement, par le SDK officiel de Stripe à version d'API épinglée (ADR 0001). Seul
-// l'hôte change pour le simulateur. Le reste de l'application ne voit que trois opérations et des
-// sessions réduites à ce qu'elle vérifie : rien de `customer_details` n'en sort (D1, M22).
+// l'hôte change pour le simulateur. Le reste de l'application ne voit que quelques opérations et des
+// objets réduits à ce qu'elle vérifie : rien de `customer_details` ni du corps d'un avis n'en sort
+// (D1, M22).
 import Stripe from "stripe";
 import {
   lireConfigurationDuPaiement,
@@ -24,6 +25,29 @@ export type SessionLue = {
   readonly url: string | null;
 };
 
+/** Un remboursement, réduit à ce que l'application rapproche. */
+export type RemboursementLu = {
+  readonly id: string;
+  readonly statut: "pending" | "succeeded" | "failed" | "canceled";
+  readonly montant: number;
+  /** Le code d'échec du prestataire (`declined`, `charge_for_pending_refund_disputed`…). */
+  readonly motifEchec: string | null;
+};
+
+/** Un événement du prestataire, réduit à ses références : jamais son contenu. */
+export type EvenementLu = {
+  readonly id: string;
+  readonly type: string;
+  /** L'instant de l'événement chez le prestataire, en secondes. */
+  readonly creeLe: number;
+  /** L'objet concerné : la session, le remboursement ou la contestation. */
+  readonly objet: string | null;
+  /** Le paiement concerné (payment_intent), quand l'objet en a un. */
+  readonly paiement: string | null;
+  /** Le code de motif d'une contestation. */
+  readonly motif: string | null;
+};
+
 export interface Prestataire {
   /** Ouvre une session ; la clé d'idempotence rend la même session à un réessai. */
   ouvrir(
@@ -33,21 +57,91 @@ export interface Prestataire {
   lire(id: string): Promise<SessionLue>;
   /** Expire une session ouverte ; sur une session déjà payée ou expirée, la rend telle qu'elle est. */
   expirer(id: string): Promise<SessionLue>;
+  /** Rembourse un paiement ; la clé d'idempotence rend le même remboursement à un réessai. */
+  rembourser(
+    paiement: string,
+    montant: number,
+    cleIdempotence: string,
+    reservation: string,
+  ): Promise<RemboursementLu>;
+  /** Les remboursements d'un paiement, du plus récent au plus ancien, même ceux faits hors du site. */
+  remboursements(paiement: string): Promise<RemboursementLu[]>;
+  /** Les événements de ces types depuis cet instant (en secondes), toutes pages lues. */
+  evenements(depuis: number, types: readonly string[]): Promise<EvenementLu[]>;
+  evenement(id: string): Promise<EvenementLu>;
+  /** Authentifie un avis : signature sur le corps brut, horodatage de moins de 5 minutes. */
+  authentifier(corps: string, signature: string | null): EvenementLu;
 }
 
 /** Le prestataire n'a pas répondu, ou a répondu en erreur : l'issue de l'appel est inconnue. */
 export class PrestataireIndisponible extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** Le code HTTP de la réponse ; absent sans réponse. */
+    readonly statut?: number,
+  ) {
     super(`Prestataire de paiement indisponible (${code}).`);
     this.name = "PrestataireIndisponible";
   }
+  /** Sans réponse, ou une erreur du serveur : l'opération a pu avoir lieu (ADR 0001, décision 7). */
+  get issueInconnue(): boolean {
+    return this.statut === undefined || this.statut >= 500;
+  }
 }
+
+/** Un avis refusé : signature fausse ou absente, horodatage trop ancien, ou secret non configuré. */
+export class AvisRefuse extends Error {
+  constructor(readonly raison: "signature" | "non-configure") {
+    super(`Avis refusé (${raison}).`);
+    this.name = "AvisRefuse";
+  }
+}
+
+/** La tolérance sur l'horodatage signé d'un avis : 5 minutes (modèle de menaces, M2). */
+export const TOLERANCE_AVIS_S = 300;
 
 /** Le seul détail d'une erreur du SDK qui puisse être journalisé : son type et son code HTTP. */
 function indisponible(erreur: unknown): PrestataireIndisponible {
   const e = erreur as { type?: string; statusCode?: number } | null;
   const code = e?.statusCode ? " " + String(e.statusCode) : "";
-  return new PrestataireIndisponible((e?.type ?? "inconnue") + code);
+  return new PrestataireIndisponible(
+    (e?.type ?? "inconnue") + code,
+    e?.statusCode,
+  );
+}
+
+const STATUTS_DE_REMBOURSEMENT = [
+  "pending",
+  "succeeded",
+  "failed",
+  "canceled",
+] as const;
+
+function reduireRemboursement(r: Stripe.Refund): RemboursementLu {
+  return {
+    id: r.id,
+    // `requires_action` (virements) ne concerne pas la carte : il compte comme en attente.
+    statut: STATUTS_DE_REMBOURSEMENT.find((s) => s === r.status) ?? "pending",
+    montant: r.amount,
+    motifEchec: r.failure_reason ?? null,
+  };
+}
+
+const texteOuNul = (v: unknown): string | null =>
+  typeof v === "string" ? v : null;
+
+/** Les seules références d'un événement : l'objet, son paiement, le motif d'une contestation. */
+function reduireEvenement(e: Stripe.Event): EvenementLu {
+  const objet = e.data.object as unknown as Record<string, unknown>;
+  return {
+    id: e.id,
+    type: e.type,
+    creeLe: e.created,
+    objet: texteOuNul(objet.id),
+    paiement: texteOuNul(objet.payment_intent),
+    motif:
+      e.type === "charge.dispute.created" ? texteOuNul(objet.reason) : null,
+  };
 }
 
 const STATUTS = ["open", "complete", "expired"] as const;
@@ -90,7 +184,8 @@ export type ReglagesDuClient = {
 };
 
 export function clientStripe(
-  config: ConfigurationDuPaiement,
+  config: Pick<ConfigurationDuPaiement, "cleApi" | "api"> &
+    Partial<ConfigurationDuPaiement>,
   { delaiMs = 8_000, reessais = 1 }: ReglagesDuClient = {},
 ): Stripe {
   return new Stripe(config.cleApi, {
@@ -102,7 +197,10 @@ export function clientStripe(
   });
 }
 
-export function prestataireStripe(stripe: Stripe): Prestataire {
+export function prestataireStripe(
+  stripe: Stripe,
+  secretAvis: string | null = null,
+): Prestataire {
   return {
     async ouvrir(parametres, cleIdempotence) {
       try {
@@ -134,6 +232,65 @@ export function prestataireStripe(stripe: Stripe): Prestataire {
       // Une session qui n'est plus ouverte (payée, ou déjà expirée) ne s'expire pas : on la relit.
       return this.lire(id);
     },
+    async rembourser(paiement, montant, cleIdempotence, reservation) {
+      try {
+        return reduireRemboursement(
+          await stripe.refunds.create(
+            {
+              payment_intent: paiement,
+              amount: montant,
+              reason: "requested_by_customer",
+              metadata: { reservation },
+            },
+            { idempotencyKey: cleIdempotence },
+          ),
+        );
+      } catch (erreur) {
+        throw indisponible(erreur);
+      }
+    },
+    async remboursements(paiement) {
+      try {
+        const liste = await stripe.refunds
+          .list({ payment_intent: paiement, limit: 100 })
+          .autoPagingToArray({ limit: 1000 });
+        return liste.map(reduireRemboursement);
+      } catch (erreur) {
+        throw indisponible(erreur);
+      }
+    },
+    async evenements(depuis, types) {
+      try {
+        const liste = await stripe.events
+          .list({ created: { gte: depuis }, types: [...types], limit: 100 })
+          .autoPagingToArray({ limit: 10_000 });
+        return liste.map(reduireEvenement);
+      } catch (erreur) {
+        throw indisponible(erreur);
+      }
+    },
+    async evenement(id) {
+      try {
+        return reduireEvenement(await stripe.events.retrieve(id));
+      } catch (erreur) {
+        throw indisponible(erreur);
+      }
+    },
+    authentifier(corps, signature) {
+      if (!secretAvis) throw new AvisRefuse("non-configure");
+      try {
+        return reduireEvenement(
+          stripe.webhooks.constructEvent(
+            corps,
+            signature ?? "",
+            secretAvis,
+            TOLERANCE_AVIS_S,
+          ),
+        );
+      } catch {
+        throw new AvisRefuse("signature");
+      }
+    },
   };
 }
 
@@ -152,7 +309,7 @@ export function prestataireDuServeur(): {
   try {
     const config = lireConfigurationDuPaiement();
     branche = {
-      prestataire: prestataireStripe(clientStripe(config)),
+      prestataire: prestataireStripe(clientStripe(config), config.secretAvis),
       siteUrl: config.siteUrl,
     };
   } catch {

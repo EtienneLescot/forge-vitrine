@@ -108,7 +108,10 @@ describe("les routes du serveur", () => {
     );
     expect(retour.headers.get("referrer-policy")).toBe("no-referrer");
     const tache = await import("./pilotage/tache/route");
-    expect((await tache.POST()).status).toBe(204);
+    expect(
+      (await tache.POST(new Request("http://localhost/api/pilotage/tache")))
+        .status,
+    ).toBe(204);
     const remise = await import("./pilotage/reinitialiser/route");
     expect((await remise.POST()).status).toBe(204);
     await horloge.POST(
@@ -122,6 +125,9 @@ describe("les routes du serveur", () => {
   it("hors démonstration, le pilotage de la tâche n'existe pas", async () => {
     vi.stubEnv("HORLOGE_PILOTABLE", "");
     const tache = await import("./pilotage/tache/route");
-    expect((await tache.POST()).status).toBe(404);
+    expect(
+      (await tache.POST(new Request("http://localhost/api/pilotage/tache")))
+        .status,
+    ).toBe(404);
   });
 });

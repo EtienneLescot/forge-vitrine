@@ -893,3 +893,49 @@
     box-shadow: none;
   }
 }
+
+/* Une réservation payée qui n'est pas confirmée : la suite des événements */
+.parcours .chronologie {
+  list-style: none;
+  max-width: 30rem;
+  margin: var(--space-5) auto 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--font-taille-petite);
+  text-align: left;
+}
+
+.parcours .chronologie li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.parcours .chronologie .point {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pilule);
+  background: var(--color-primaire);
+  color: var(--color-sur-primaire);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.parcours .chronologie .point svg {
+  width: 14px;
+  height: 14px;
+}
+
+.parcours .chronologie .point-attente {
+  background: var(--color-accent-clair);
+  color: var(--color-primaire);
+  border: 2px solid var(--color-accent);
+}
+
+.parcours .note-centree {
+  margin-top: var(--space-5);
+  font-size: var(--font-taille-petite);
+  color: var(--color-texte-discret);
+}
