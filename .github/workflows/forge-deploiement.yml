@@ -10,9 +10,9 @@ permissions: {}
 
 jobs:
   deploiement:
-    uses: EtienneLescot/forge-kit/.github/workflows/deploiement.yml@v0.7.2
+    uses: EtienneLescot/forge-kit/.github/workflows/deploiement.yml@v0.8.0
     with:
-      kit-ref: v0.7.2
+      kit-ref: v0.8.0
     # Les secrets de l'environnement de la porte, lus par la mise en service en conteneur et par elle seule.
     secrets: inherit
     permissions:
