@@ -758,7 +758,7 @@
   }
 
   .parcours .grille {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .parcours .recap {
@@ -796,6 +796,8 @@
   .parcours .actions-bas .bouton,
   .parcours .boutons .bouton {
     width: 100%;
+    white-space: normal;
+    text-align: center;
   }
 
   .parcours .note {
