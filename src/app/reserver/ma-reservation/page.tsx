@@ -1,27 +1,61 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Icone } from "@/composants/icones";
+import {
+  CarteDuLien,
+  ReservationConfirmee,
+} from "@/composants/parcours/confirmation";
 import { Coquille } from "@/composants/parcours/coquille";
 import { CreneauChoisi } from "@/composants/parcours/recapitulatif";
 import { getDb } from "@/db/client";
+import { prestataireDuServeur } from "@/paiement/prestataire";
+import { vueDeMaReservation } from "@/paiement/vues";
 import { COOKIE_RESERVATION } from "@/reservation/demande-de-retenue";
 import { maintenant } from "@/reservation/horloge";
 import { ACOMPTE, TELEPHONE_ATELIER } from "@/reservation/offre";
-import { vueDeLaRetenue } from "@/reservation/vues";
+import { vueDeLaRetenue, type RetenueAffichee } from "@/reservation/vues";
 import { SITE } from "@/site";
 
 export const metadata: Metadata = {
-  title: `Votre réservation : ${SITE.nom}`,
+  title: `Ma réservation : ${SITE.nom}`,
   referrer: "no-referrer",
 };
 
-export default async function Retenue() {
+function etatDeLaRetenue(r: RetenueAffichee): string {
+  if (r.confirmee) return "réservé";
+  return r.enCours ? `retenu jusqu'à ${r.jusqua}` : "retenue terminée";
+}
+
+/** « Ma réservation » : la réservation confirmée à venir de ce navigateur, sinon ses retenues. */
+export default async function MaReservation() {
   const jeton = (await cookies()).get(COOKIE_RESERVATION)?.value;
-  const vue = await vueDeLaRetenue(getDb(), jeton, maintenant());
+  const db = getDb();
+  const instant = maintenant();
+  const { confirmee, reprendre } = await vueDeMaReservation(
+    db,
+    prestataireDuServeur(),
+    jeton,
+    instant,
+  );
+  if (confirmee) {
+    return (
+      <Coquille>
+        <div className="conteneur grille-centree">
+          <ReservationConfirmee reservation={confirmee.reservation} />
+          <CarteDuLien
+            reservation={confirmee.reservation}
+            lien={confirmee.lienAnnulation}
+            surMaReservation
+          />
+        </div>
+      </Coquille>
+    );
+  }
+  const vue = await vueDeLaRetenue(db, jeton, instant);
 
   if (!vue) {
     return (
-      <Coquille titre="Votre réservation">
+      <Coquille titre="Ma réservation">
         <div className="conteneur grille-centree">
           <section className="carte resultat" aria-labelledby="titre-retenue">
             <div className="resultat-icone" aria-hidden="true">
@@ -89,12 +123,18 @@ export default async function Retenue() {
             </div>
           </dl>
           <p className="intro">
-            Le paiement en ligne de l&apos;acompte arrive très bientôt sur ce
-            site. Passé {vue.jusqua}, sans paiement, le créneau est de nouveau
-            proposé à tous. Pour toute question, appelez l&apos;atelier au{" "}
-            {TELEPHONE_ATELIER}.
+            {vue.enCours
+              ? `Terminez le paiement sur la page de notre prestataire avant ${vue.jusqua} : passé ce délai, sans paiement, le créneau est de nouveau proposé à tous.`
+              : "Pour réserver, choisissez de nouveau un créneau."}{" "}
+            Pour toute question, appelez l&apos;atelier au {TELEPHONE_ATELIER}.
           </p>
           <div className="boutons">
+            {vue.enCours && reprendre && (
+              <a className="bouton bouton-principal" href={reprendre}>
+                <Icone nom="cadenas" />
+                Reprendre le paiement
+              </a>
+            )}
             <a className="bouton bouton-contour-vert" href="/reserver">
               Voir les créneaux
             </a>
@@ -109,11 +149,7 @@ export default async function Retenue() {
                   <span>
                     {r.creneau.date}, {r.creneau.heures}
                   </span>
-                  <span className="montant">
-                    {r.enCours
-                      ? `retenu jusqu'à ${r.jusqua}`
-                      : "retenue terminée"}
-                  </span>
+                  <span className="montant">{etatDeLaRetenue(r)}</span>
                 </li>
               ))}
             </ul>

@@ -293,9 +293,16 @@ describe("événements par le SDK officiel", () => {
   it("filtre par types et par date, et pagine du plus récent au plus ancien", async () => {
     const debut = Math.floor(Date.now() / 1000);
     const session = await sessionPayee(banc);
-    await banc.stripe.refunds.create({
+    const remboursement = await banc.stripe.refunds.create({
       payment_intent: session.payment_intent,
     });
+    // Le remboursement passe à « succeeded » après un délai : on l'attend, pour que son avis
+    // refund.updated ne tombe pas au milieu de la pagination ci-dessous.
+    await attendreQue(
+      async () =>
+        (await banc.stripe.refunds.retrieve(remboursement.id)).status ===
+        "succeeded",
+    );
     const expiree =
       await banc.stripe.checkout.sessions.create(parametresSession());
     await banc.stripe.checkout.sessions.expire(expiree.id);

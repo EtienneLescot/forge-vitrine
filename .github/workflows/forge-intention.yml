@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   dor:
-    uses: EtienneLescot/forge-kit/.github/workflows/intention.yml@v0.7.2
+    uses: EtienneLescot/forge-kit/.github/workflows/intention.yml@v0.8.0
     with:
-      kit-ref: v0.7.2
+      kit-ref: v0.8.0
     permissions:
       contents: read
       issues: write

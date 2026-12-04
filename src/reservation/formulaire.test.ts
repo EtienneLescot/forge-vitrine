@@ -43,19 +43,45 @@ describe("le formulaire des coordonnées", () => {
     });
   });
 
-  it("envoie la demande en JSON au point d'entrée de la retenue", async () => {
+  it("envoie la demande en JSON au point d'entrée de la retenue, et part vers la page du prestataire", async () => {
     const envoyer = repondant(201, {
       statut: "retenue",
       jusqua: "2027-03-09T12:22:00.000Z",
+      paiement: "http://localhost:4010/pay/cs_test_1",
     });
     expect(await demanderRetenue(envoyer, CORPS, TEL)).toEqual({
-      type: "retenue",
+      type: "paiement",
+      url: "http://localhost:4010/pay/cs_test_1",
     });
     expect(envoyer).toHaveBeenCalledWith("/api/retenues", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(CORPS),
     });
+  });
+
+  it("[paiement/le-prestataire-ne-repond-pas] annonce le paiement en ligne indisponible avec le téléphone, et ne suit qu'une adresse de paiement http ou https", async () => {
+    expect(
+      await demanderRetenue(
+        repondant(503, { statut: "paiement-indisponible" }),
+        CORPS,
+        TEL,
+      ),
+    ).toEqual({
+      type: "message",
+      titre: "Le paiement en ligne est momentanément indisponible.",
+      texte: `Le créneau n'est pas retenu. Réessayez dans quelques minutes, ou appelez l'atelier au ${TEL} pour réserver.`,
+    });
+    const piege = await demanderRetenue(
+      repondant(201, {
+        statut: "retenue",
+        jusqua: "x",
+        paiement: "javascript:alert(1)",
+      }),
+      CORPS,
+      TEL,
+    );
+    expect(piege.type).toBe("message");
   });
 
   it("[reservation/deux-clients-sur-le-meme-creneau-a-la-meme-seconde] traduit « créneau pris » en « Ce créneau vient d'être réservé » avec les créneaux proches", async () => {

@@ -45,7 +45,7 @@ Un créneau SHALL être proposé seulement s'il commence au moins 2 h après l'i
 
 ### Requirement: Retenir le créneau 15 minutes le temps de payer
 
-Le départ vers le paiement d'un client qui a choisi un créneau proposé, donné des coordonnées valides et accepté les conditions SHALL lui retenir le créneau 15 minutes, mesurées par l'horloge du serveur, et lui afficher l'heure de fin de la retenue. Pendant la retenue, le créneau MUST NOT être proposé à un autre client ; à son échéance, s'il n'est pas payé, il MUST être de nouveau proposé à tous. Le paiement lui-même est hors de ce périmètre.
+Le départ vers le paiement d'un client qui a choisi un créneau proposé, donné des coordonnées valides et accepté les conditions SHALL lui retenir le créneau 15 minutes, mesurées par l'horloge du serveur, et le mener à la page de paiement du prestataire, qui lui affiche l'heure de fin de la retenue. Pendant la retenue, le créneau MUST NOT être proposé à un autre client ; à son échéance, s'il n'est pas payé, il MUST être de nouveau proposé à tous.
 
 #### Scenario: Retenir le créneau le temps de payer
 

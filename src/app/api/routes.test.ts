@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reservations } from "@/db/schema";
 import { baseDeTest } from "@/db/test-db";
 import type { Db } from "@/db/client";
 
@@ -6,6 +7,22 @@ import type { Db } from "@/db/client";
 let db: Db;
 vi.mock("@/db/client", () => ({ getDb: () => db }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("@/reservation/tache-de-fond", async (original) => ({
+  ...(await original<typeof import("@/reservation/tache-de-fond")>()),
+  passerMaintenant: async () => true,
+}));
+vi.mock("@/paiement/prestataire", () => ({
+  prestataireDuServeur: () => ({
+    siteUrl: "http://localhost",
+    prestataire: {
+      ouvrir: async () => ({
+        id: "cs_test_route",
+        url: "http://localhost:4010/pay/cs_test_route",
+      }),
+      expirer: async () => ({ id: "cs_test_route", statut: "expired" }),
+    },
+  }),
+}));
 
 describe("les routes du serveur", () => {
   beforeEach(async () => {
@@ -62,7 +79,36 @@ describe("les routes du serveur", () => {
     expect(await reponse.json()).toEqual({
       statut: "retenue",
       jusqua: "2027-03-09T12:22:00.000Z",
+      paiement: "http://localhost:4010/pay/cs_test_route",
     });
+    // Revenue sans payer, sur le navigateur de la retenue : le créneau est libéré, retour au récapitulatif.
+    const cookie = (reponse.headers.get("set-cookie") ?? "").split(";")[0];
+    const [{ id: reference }] = await db
+      .select({ id: reservations.id })
+      .from(reservations);
+    const { GET } = await import("../reserver/paiement/retour/route");
+    const ailleurs = await GET(
+      new Request(
+        `http://localhost/reserver/paiement/retour?reference=${reference}`,
+      ),
+    );
+    expect([ailleurs.status, ailleurs.headers.get("location")]).toEqual([
+      303,
+      "/reserver",
+    ]);
+    const retour = await GET(
+      new Request(
+        `http://localhost/reserver/paiement/retour?reference=${reference}`,
+        { headers: { cookie } },
+      ),
+    );
+    expect(retour.status).toBe(303);
+    expect(retour.headers.get("location")).toBe(
+      "/reserver/coordonnees?creneau=2027-03-11T13%3A30%3A00.000Z&retour=sans-payer",
+    );
+    expect(retour.headers.get("referrer-policy")).toBe("no-referrer");
+    const tache = await import("./pilotage/tache/route");
+    expect((await tache.POST()).status).toBe(204);
     const remise = await import("./pilotage/reinitialiser/route");
     expect((await remise.POST()).status).toBe(204);
     await horloge.POST(
@@ -71,5 +117,11 @@ describe("les routes du serveur", () => {
         body: JSON.stringify({ instant: null }),
       }),
     );
+  });
+
+  it("hors démonstration, le pilotage de la tâche n'existe pas", async () => {
+    vi.stubEnv("HORLOGE_PILOTABLE", "");
+    const tache = await import("./pilotage/tache/route");
+    expect((await tache.POST()).status).toBe(404);
   });
 });

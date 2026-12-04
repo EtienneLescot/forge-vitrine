@@ -51,14 +51,17 @@ export function Etapes({ courante }: { courante: number }) {
   );
 }
 
-/** Le cadre des pages de la réservation : en-tête, bandeau titré, contenu, pied de page. */
+/**
+ * Le cadre des pages de la réservation : en-tête, bandeau titré, contenu, pied de page. Sans titre,
+ * pas de bandeau : la page porte son propre titre, et les étapes ouvrent le contenu (confirmation).
+ */
 export function Coquille({
   titre,
   intro,
   etape,
   children,
 }: {
-  titre: string;
+  titre?: string;
   intro?: ReactNode;
   etape?: number;
   children: ReactNode;
@@ -69,20 +72,27 @@ export function Coquille({
         Aller au contenu
       </a>
       <EnTete liens={NAVIGATION} />
-      <section className="bandeau" aria-labelledby="titre-page">
-        <div className="conteneur">
-          <p className="fil">
-            <Link href="/" prefetch={false}>
-              Accueil
-            </Link>{" "}
-            › Réserver une révision
-          </p>
-          <h1 id="titre-page">{titre}</h1>
-          {intro && <p className="intro">{intro}</p>}
-          {etape && <Etapes courante={etape} />}
-        </div>
-      </section>
+      {titre && (
+        <section className="bandeau" aria-labelledby="titre-page">
+          <div className="conteneur">
+            <p className="fil">
+              <Link href="/" prefetch={false}>
+                Accueil
+              </Link>{" "}
+              › Réserver une révision
+            </p>
+            <h1 id="titre-page">{titre}</h1>
+            {intro && <p className="intro">{intro}</p>}
+            {etape && <Etapes courante={etape} />}
+          </div>
+        </section>
+      )}
       <main className="page" id="contenu">
+        {!titre && etape && (
+          <div className="conteneur etapes-seules">
+            <Etapes courante={etape} />
+          </div>
+        )}
         {children}
       </main>
       <footer className="pied-parcours">
@@ -92,7 +102,8 @@ export function Coquille({
             <a href={lienTelephone(COORDONNEES.telephone)}>
               {insecable(COORDONNEES.telephone)}
             </a>{" "}
-            · <a href="/conditions-generales">Conditions générales</a> ·{" "}
+            · <a href="/reserver/ma-reservation">Ma réservation</a> ·{" "}
+            <a href="/conditions-generales">Conditions générales</a> ·{" "}
             <a href="/donnees-personnelles">Données personnelles</a>
           </p>
           <p className="fiction">

@@ -37,7 +37,7 @@ export function lireFormulaire(
 }
 
 export type Issue =
-  | { type: "retenue" }
+  | { type: "paiement"; url: string }
   | {
       type: "champs";
       erreurs: ErreursDeChamps;
@@ -66,6 +66,10 @@ export function messagesDeRefus(telephone: string) {
       titre: "La réservation n'a pas pu aboutir.",
       texte: `Réessayez dans un instant, ou ${appeler}.`,
     },
+    paiementIndisponible: {
+      titre: "Le paiement en ligne est momentanément indisponible.",
+      texte: `Le créneau n'est pas retenu. Réessayez dans quelques minutes, ou ${appeler} pour réserver.`,
+    },
   };
 }
 
@@ -89,7 +93,12 @@ export async function demanderRetenue(
   }
   switch (reponse.statut) {
     case "retenue":
-      return { type: "retenue" };
+      // La seule adresse de paiement suivie est celle que le prestataire a rendue au serveur (M9).
+      return /^https?:\/\//.test(reponse.paiement ?? "")
+        ? { type: "paiement", url: reponse.paiement }
+        : { type: "message", ...m.panne };
+    case "paiement-indisponible":
+      return { type: "message", ...m.paiementIndisponible };
     case "champs":
       return {
         type: "champs",

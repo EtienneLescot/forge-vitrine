@@ -18,11 +18,10 @@ import {
   messagesDeRefus,
   type Issue,
 } from "@/reservation/formulaire";
-import { useRouter } from "next/navigation";
 import { Icone } from "../icones";
 import { Recapitulatif } from "./recapitulatif";
 
-type Alerte = Exclude<Issue, { type: "retenue" } | { type: "champs" }>;
+type Alerte = Exclude<Issue, { type: "paiement" } | { type: "champs" }>;
 
 const LIBELLES: Record<Champ, string> = {
   prenom: "prénom",
@@ -265,7 +264,6 @@ export function FormulaireRetenue({
   const [erreurs, setErreurs] = useState<ErreursDeChamps>({});
   const [alerte, setAlerte] = useState<Alerte | null>(null);
   const [annonce, setAnnonce] = useState("");
-  const router = useRouter();
   const enCours = useRef(false);
   const formulaire = useRef<HTMLFormElement>(null);
 
@@ -288,11 +286,12 @@ export function FormulaireRetenue({
       conditionsVersion,
     );
     const issue = await demanderRetenue(fetch, corps, telephone);
-    enCours.current = false;
-    if (issue.type === "retenue") {
-      router.push("/reserver/retenue");
+    if (issue.type === "paiement") {
+      // Vers la page de paiement du prestataire ; le formulaire reste bloqué pendant le départ.
+      window.location.assign(issue.url);
       return;
     }
+    enCours.current = false;
     if (issue.type === "champs") {
       // Le créneau a pu passer sous les 24 h depuis l'ouverture : la page suit ce que dit le serveur.
       if (issue.creneau?.debut === creneau.debut) setCreneau(issue.creneau);

@@ -19,7 +19,7 @@ export const COOKIE_RESERVATION = "reservation";
 const TAILLE_MAX = 4_096;
 
 export type CorpsDeReponse =
-  | { statut: "retenue"; jusqua: string }
+  | { statut: "retenue"; jusqua: string; paiement: string }
   | {
       statut: "champs";
       erreurs: ErreursDeChamps;
@@ -36,14 +36,23 @@ export type CorpsDeReponse =
         | "trop-de-demandes"
         | "origine-refusee"
         | "demande-invalide"
-        | "indisponible";
+        | "indisponible"
+        | "paiement-indisponible";
     };
+
+/** Le départ vers le paiement d'une retenue faite : l'adresse de la page du prestataire, ou la panne. */
+export type DepartVersLePaiement = (retenue: {
+  reference: string;
+  creneau: Date;
+  jusqua: Date;
+}) => Promise<{ statut: "ouverte"; url: string } | { statut: "indisponible" }>;
 
 export type Dependances = {
   readonly db: Db;
   readonly maintenant: Date;
   readonly limite: LimiteDeDebit;
   readonly proxysDeConfiance: number;
+  readonly partirPayer: DepartVersLePaiement;
 };
 
 /** L'empreinte SHA-256 d'un cookie de réservation : la seule forme gardée en base. */
@@ -132,7 +141,7 @@ async function lireCorps(
 
 export async function traiterDemandeDeRetenue(
   requete: Request,
-  { db, maintenant, limite, proxysDeConfiance }: Dependances,
+  { db, maintenant, limite, proxysDeConfiance, partirPayer }: Dependances,
 ): Promise<Response> {
   if (!origineDuSite(requete.headers))
     return repondre(403, { statut: "origine-refusee" });
@@ -186,10 +195,25 @@ export async function traiterDemandeDeRetenue(
     switch (issue.statut) {
       case "retenue": {
         const dernier = await dernierCreneauDuNavigateur(db, empreinte(jeton));
+        const cookie = {
+          "Set-Cookie": cookieDeReservation(jeton, dernier ?? creneau),
+        };
+        const depart = await partirPayer({
+          reference: issue.reference,
+          creneau,
+          jusqua: issue.jusqua,
+        });
+        if (depart.statut === "indisponible") {
+          return repondre(503, { statut: "paiement-indisponible" }, cookie);
+        }
         return repondre(
           201,
-          { statut: "retenue", jusqua: issue.jusqua.toISOString() },
-          { "Set-Cookie": cookieDeReservation(jeton, dernier ?? creneau) },
+          {
+            statut: "retenue",
+            jusqua: issue.jusqua.toISOString(),
+            paiement: depart.url,
+          },
+          cookie,
         );
       }
       case "creneau-pris":

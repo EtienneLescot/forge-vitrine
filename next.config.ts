@@ -55,6 +55,7 @@ const nextConfig: NextConfig = {
       },
       { source: "/reserver", headers: PRIVE },
       { source: "/reserver/:chemin*", headers: PRIVE },
+      { source: "/annuler", headers: PRIVE },
       {
         source: "/api/:chemin*",
         headers: [{ key: "Cache-Control", value: "no-store" }],

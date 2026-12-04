@@ -704,6 +704,66 @@
   justify-content: center;
 }
 
+.parcours .retour-sans-payer {
+  margin-bottom: var(--space-5);
+}
+
+/* Confirmation */
+.parcours .etapes-seules {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-5);
+}
+
+.parcours .resultat h1 {
+  font-size: var(--font-taille-titre-1);
+}
+
+.parcours .resultat-icone-ok {
+  background: var(--color-primaire);
+  color: var(--color-accent);
+}
+
+.parcours .detail .discret {
+  font-size: var(--font-taille-petite);
+  color: var(--color-texte-discret);
+}
+
+.parcours .lien-annulation {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-4);
+}
+
+.parcours .lien-champ {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 2px dashed var(--color-bordure);
+  border-radius: var(--radius-moyen);
+  background: var(--color-fond);
+  color: var(--color-texte-discret);
+  font-family: var(--font-famille-texte);
+  font-size: var(--font-taille-petite);
+  text-overflow: ellipsis;
+}
+
+.parcours .boutons-gauche {
+  justify-content: flex-start;
+}
+
+.parcours button.bouton-contour-vert {
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.parcours .carte .note {
+  justify-content: flex-start;
+  margin-top: var(--space-4);
+}
+
 /* Pied */
 .parcours .pied-parcours {
   background: var(--color-primaire-fonce);
@@ -806,5 +866,30 @@
 
   .parcours .resultat {
     padding: var(--space-6) var(--space-4) var(--space-5);
+  }
+
+  .parcours .resultat h1 {
+    font-size: var(--font-taille-titre-2);
+  }
+
+  .parcours .lien-annulation {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Impression du récapitulatif : la réservation seule, sans navigation ni boutons. */
+@media print {
+  .parcours .entete,
+  .parcours .pied-parcours,
+  .parcours .etapes-seules,
+  .parcours .boutons,
+  .parcours .lien-annulation button,
+  .parcours .lien-evitement {
+    display: none;
+  }
+
+  .parcours .carte {
+    box-shadow: none;
   }
 }

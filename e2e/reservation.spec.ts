@@ -13,6 +13,7 @@ import {
   payer,
   reglerHorloge,
   remplirCoordonnees,
+  retenuSurLaPageDePaiement,
 } from "./outils";
 
 // Les instants des scénarios, à l'heure de Paris (UTC+1 en mars, UTC+2 en avril et en mai).
@@ -258,20 +259,16 @@ test("[reservation/retenir-le-creneau-le-temps-de-payer] Camille part payer à 1
       await payer(page).click();
     },
   );
-  const titre = page.getByRole("heading", { name: "Retenu jusqu'à 13 h 22" });
+  const retenu = retenuSurLaPageDePaiement(page, "13 h 22");
   await etape(
     page,
     "Alors le créneau lui est retenu jusqu'à 13 h 22",
     async () => {
-      await expect(page).toHaveURL(/\/reserver\/retenue$/);
-      await expect(titre).toBeVisible();
-      await expect(
-        page.getByText("Camille, ce créneau vous est réservé jusqu'à 13 h 22"),
-      ).toBeVisible();
-      await expect(page.locator(".details")).toContainText(
-        "Jeudi 11 mars 2027",
-      );
-      await montrer(page, titre, page.locator(".details"));
+      // La page de paiement du prestataire annonce le créneau et la fin de la retenue.
+      await expect(page).toHaveURL(/\/pay\/cs_/);
+      await expect(retenu).toBeVisible();
+      await expect(retenu).toContainText("jeudi 11 mars 2027 à 14 h 30");
+      await montrer(page, retenu);
     },
   );
   await etape(page, "Et un autre client ne voit plus ce créneau", async () => {
@@ -346,7 +343,7 @@ test("[reservation/ouvrir-la-page-de-la-retenue-depuis-un-autre-navigateur] un a
           )
         ).status(),
       ).toBe(201);
-      await page.goto("/reserver/retenue");
+      await page.goto("/reserver/ma-reservation");
       await expect(
         page.getByRole("heading", { name: "Retenu jusqu'à 13 h 22" }),
       ).toBeVisible();
@@ -357,7 +354,7 @@ test("[reservation/ouvrir-la-page-de-la-retenue-depuis-un-autre-navigateur] un a
   const reponse = await etape(
     page,
     "Quand quelqu'un ouvre la page de la retenue depuis un autre navigateur",
-    () => ailleurs.goto("/reserver/retenue"),
+    () => ailleurs.goto("/reserver/ma-reservation"),
   );
   await etape(
     page,
@@ -419,8 +416,7 @@ test("[reservation/deux-clients-sur-le-meme-creneau-a-la-meme-seconde] Camille e
   await etape(page, "Quand ils partent payer à la même seconde", () =>
     Promise.all([payer(page).click(), payer(pageHugo).click()]),
   );
-  const retenu = (p: Page) =>
-    p.getByRole("heading", { name: "Retenu jusqu'à 13 h 15" });
+  const retenu = (p: Page) => retenuSurLaPageDePaiement(p, "13 h 15");
   const refus = (p: Page) =>
     p
       .getByRole("alert")
@@ -530,9 +526,7 @@ test("[reservation/prevenir-pour-un-creneau-a-moins-de-24-h] à 13 h 05, pour 16
         .getByLabel(/J'ai compris que l'acompte de ce rendez-vous/)
         .check();
       await payer(page).click();
-      await expect(
-        page.getByRole("heading", { name: "Retenu jusqu'à 13 h 20" }),
-      ).toBeVisible();
+      await expect(retenuSurLaPageDePaiement(page, "13 h 20")).toBeVisible();
     },
   );
 });
@@ -675,9 +669,7 @@ test("[reservation/prevenir-pour-un-creneau-a-moins-de-24-h] une page ouverte à
         .getByLabel(/J'ai compris que l'acompte de ce rendez-vous/)
         .check();
       await payer(page).click();
-      await expect(
-        page.getByRole("heading", { name: "Retenu jusqu'à 13 h 46" }),
-      ).toBeVisible();
+      await expect(retenuSurLaPageDePaiement(page, "13 h 46")).toBeVisible();
     },
   );
 });
@@ -709,7 +701,7 @@ test("[reservation/retenir-le-creneau-le-temps-de-payer] deux créneaux retenus 
       )
     ).status(),
   ).toBe(201);
-  await page.goto("/reserver/retenue");
+  await page.goto("/reserver/ma-reservation");
   await expect(page.locator(".details")).toContainText("Samedi 13 mars 2027");
   const autres = page.getByRole("region", {
     name: "Vos autres créneaux sur ce navigateur",
@@ -786,9 +778,7 @@ test("[reservation/lire-le-recapitulatif-et-les-conditions-d-annulation] Camille
       await montrer(page, erreur);
       await accepterLesConditions(page);
       await payer(page).click();
-      await expect(
-        page.getByRole("heading", { name: "Retenu jusqu'à 13 h 15" }),
-      ).toBeVisible();
+      await expect(retenuSurLaPageDePaiement(page, "13 h 15")).toBeVisible();
     },
   );
 });
@@ -990,13 +980,13 @@ test("[reservation/reserver-au-clavier] du créneau au départ vers le paiement,
     "Alors chaque élément qu'il atteint montre un focus visible",
     async () => {
       // Vérifié à chaque appui sur Tab, de l'en-tête jusqu'au bouton de paiement.
-      await expect(page).toHaveURL(/\/reserver\/retenue$/);
+      await expect(page).toHaveURL(/\/pay\/cs_/);
     },
   );
   await etape(page, "Et le créneau lui est retenu", async () => {
-    const titre = page.getByRole("heading", { name: "Retenu jusqu'à 13 h 15" });
-    await expect(titre).toBeVisible();
-    await montrer(page, titre);
+    const retenu = retenuSurLaPageDePaiement(page, "13 h 15");
+    await expect(retenu).toBeVisible();
+    await montrer(page, retenu);
   });
 });
 
