@@ -1,0 +1,22 @@
+# Le retour arrière en un clic : Actions > forge-retour-arriere > Run workflow.
+name: forge-retour-arriere
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit à remettre en service (laisser vide pour la version précédente)
+        required: false
+        default: ""
+
+permissions: {}
+
+jobs:
+  retour-arriere:
+    uses: EtienneLescot/forge-kit/.github/workflows/retour-arriere.yml@v0.4.0
+    with:
+      kit-ref: v0.4.0
+      version: ${{ inputs.version }}
+    permissions:
+      contents: read
+      deployments: write

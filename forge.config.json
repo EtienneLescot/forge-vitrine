@@ -1,0 +1,26 @@
+{
+  "curseur": "jalons",
+  "miseEnService": "pages",
+  "tests": ["src/**/*.test.ts", "src/**/*.test.tsx", "e2e/**/*.spec.ts"],
+  "code": ["src/**", "e2e/**", "public/**"],
+  "migrations": [],
+  "qualite": {
+    "couvertureMin": 80,
+    "duplicationMax": 3,
+    "chemins": ["src"]
+  },
+  "site": {
+    "build": "npm run build",
+    "dossier": "out"
+  },
+  "cheminsSensibles": [
+    {
+      "motif": ".github/workflows/**",
+      "raison": "Infrastructure de CI"
+    },
+    {
+      "motif": "forge.config.json",
+      "raison": "Réglages de la forge (curseur, seuils, chemins sensibles)"
+    }
+  ]
+}
