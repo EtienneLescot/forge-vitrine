@@ -1,8 +1,8 @@
 # ADR 0002 : Le site statique devient une application avec un serveur et une base PostgreSQL
 
-- **Statut** : proposé, le 4 décembre 2026
+- **Statut** : proposé, le 4 décembre 2026 ; revu après la séance d'experts du même jour
 - **Besoin** : #11
-- **Liée à** : [ADR 0001](0001-prestataire-de-paiement.md), [ADR 0003](0003-hebergement-en-conteneur-et-secrets.md), [modèle de menaces](../securite/modele-de-menaces-paiement.md)
+- **Liée à** : [ADR 0001](0001-prestataire-de-paiement.md), [ADR 0003](0003-hebergement-en-conteneur-et-secrets.md), [modèle de menaces](../securite/modele-de-menaces-paiement.md) ; les numéros entre crochets renvoient aux sources de la [note de recherche](../recherche/paiement-en-ligne.md)
 
 ## Contexte
 
@@ -33,22 +33,47 @@ forge-kit sait déjà construire, prévisualiser et mettre en service une applic
 Les garanties critiques sont portées par la base, pas par le code applicatif, parce qu'elles doivent tenir quand deux requêtes arrivent en même temps :
 
 1. **Un créneau, une réservation active.** Une contrainte d'unicité sur le créneau, limitée aux réservations retenues ou confirmées, refuse la seconde. Une retenue échue est passée à l'état expiré dans la même transaction, avant la tentative.
-2. **Des états qui n'avancent que dans un sens.** Chaque changement d'état est une mise à jour conditionnelle sur l'état attendu, atomique :
-
-   | De                                   | Vers                   | Déclencheur                                                                 |
-   | ------------------------------------ | ---------------------- | --------------------------------------------------------------------------- |
-   | (aucun)                              | retenue                | le client part payer ; la retenue dure 15 minutes                           |
-   | retenue                              | confirmée              | le prestataire confirme le paiement, montant et devise vérifiés             |
-   | retenue                              | expirée                | 15 minutes sans paiement, ou retour du client sans payer                    |
-   | expirée                              | à rembourser           | un paiement arrive pour une retenue expirée dont le créneau a été repris    |
-   | expirée                              | confirmée              | un paiement arrive pour une retenue expirée, et le créneau est encore libre |
-   | confirmée                            | remboursement en cours | annulation par le client au moins 24 h avant le créneau                     |
-   | à rembourser, remboursement en cours | remboursée             | le prestataire confirme le remboursement                                    |
-
-   Un avis qui demanderait un retour en arrière, par exemple « paiement réussi » après « remboursée », est ignoré et journalisé.
-
+2. **Des états qui n'avancent que dans un sens.** Chaque changement d'état est une mise à jour conditionnelle sur l'état attendu, atomique.
 3. **Un avis, un effet.** Les identifiants d'avis déjà traités sont enregistrés sous une contrainte d'unicité.
-4. **Une trace.** Chaque opération de paiement (session créée, paiement confirmé, remboursement demandé, remboursement confirmé, avis ignoré) est ajoutée à un journal qu'on ne modifie pas : c'est la pièce comptable et la preuve en cas de contestation.
+4. **Une trace.** Chaque opération est ajoutée à un journal qu'on ne modifie pas. Ses champs forment une liste fermée : type d'opération, montant, devise, instant, référence de la réservation, références du prestataire, motif. Aucune coordonnée, aucun corps d'avis. C'est la pièce comptable et la preuve en cas de contestation ; il est pseudonymisé, puisque les références du prestataire permettent de retrouver le payeur chez Stripe.
+
+### Les états d'une réservation
+
+| De                                   | Vers                             | Déclencheur                                                                                                                                  |
+| ------------------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| (aucun)                              | retenue                          | le client accepte les conditions et part payer ; la retenue dure 15 minutes                                                                  |
+| retenue                              | confirmée                        | le prestataire confirme le paiement, montant et devise vérifiés                                                                              |
+| retenue                              | expirée                          | 15 minutes sans paiement, ou retour du client sans payer                                                                                     |
+| expirée                              | confirmée                        | un paiement arrive pour une retenue expirée, et le créneau est encore libre                                                                  |
+| expirée                              | à rembourser                     | un paiement arrive pour une retenue expirée dont le créneau a été repris                                                                     |
+| confirmée                            | remboursement en cours           | annulation par le client au moins 24 h avant le créneau                                                                                      |
+| confirmée                            | annulée par l'atelier            | l'atelier annule (vue de l'atelier, à venir) ; l'acompte est remboursé                                                                       |
+| à rembourser, remboursement en cours | remboursée                       | le prestataire confirme le remboursement                                                                                                     |
+| remboursement en cours, remboursée   | remboursement en échec           | le prestataire annonce un échec, y compris après un succès, jusqu'à 30 jours plus tard, ou au bout de 45 jours d'attente faute de solde [42] |
+| remboursement en échec               | remboursée hors de l'application | l'atelier rembourse le client par un autre moyen et l'enregistre                                                                             |
+| confirmée                            | remboursée hors de l'application | la réconciliation trouve un remboursement que l'application n'a pas demandé (tableau de bord de Stripe) ; alerte                             |
+| confirmée                            | contestée                        | le prestataire annonce une contestation du paiement ; alerte                                                                                 |
+| confirmée                            | honorée, ou absence              | l'atelier enregistre la venue (acompte déduit des 59 €) ou l'absence (acompte conservé) ; vue de l'atelier, à venir                          |
+
+Un avis qui demanderait un vrai retour en arrière, par exemple « paiement réussi » après « remboursée », est ignoré et journalisé. Un échec annoncé n'est pas un retour en arrière : il mène à son état, avec une alerte.
+
+### La page de confirmation et le lien d'annulation
+
+Sans e-mail dans ce périmètre (ADR 0001, « Passer au réel »), la page de confirmation est le seul endroit où le client reçoit son lien d'annulation. Elle est donc liée au navigateur qui a fait la réservation :
+
+1. **Un cookie de réservation** est posé quand le client part payer : aléatoire, `HttpOnly`, `Secure`, `SameSite=Lax`, rattaché à la retenue, valable jusqu'au créneau. La page de confirmation n'affiche le prénom, le créneau et le lien d'annulation qu'à ce navigateur. Ouverte ailleurs, l'adresse de retour n'affiche qu'un message neutre, sans donnée personnelle.
+2. **Le client retrouve sa réservation** sur le même navigateur, même après avoir fermé l'onglet ou s'il n'est pas revenu de la page de paiement : une page « Ma réservation » la réaffiche tant que le cookie vit. Il peut aussi imprimer ou enregistrer le récapitulatif.
+3. **Le jeton d'annulation** naît quand le paiement est confirmé. Il est aléatoire, d'au moins 128 bits, jamais dérivé de l'identifiant de session, et stocké haché. Il vaut jusqu'au début du créneau et meurt dès qu'il a servi.
+4. **Il voyage dans le fragment de l'adresse** (après `#`), que le navigateur n'envoie jamais au serveur ni dans l'en-tête de référent : il n'apparaît dans aucun journal d'accès. La page le transmet par une requête `POST`.
+5. **Ouvrir le lien n'annule rien** : il affiche la réservation ; l'annulation exige un geste explicite, protégé contre la falsification de requête.
+6. **Ces pages** ne sont ni mises en cache (`Cache-Control: no-store`) ni transmises en référent (`Referrer-Policy: no-referrer`).
+
+### Les limites contre les abus
+
+- **Retenues** : au plus 2 retenues actives par e-mail et par téléphone ; c'est la limite qui fait foi.
+- **Réservations à venir** : au plus 3 réservations confirmées à venir par e-mail et par téléphone, hypothèse à faire confirmer par Claire.
+- **Adresse IP** : seulement une limite de débit. L'adresse retenue est celle qu'ajoute le dernier proxy de confiance de l'hébergeur, avec un nombre de proxys déclaré ; une en-tête de transfert envoyée par le client n'est jamais crue. Elle est gardée hachée, le temps de la fenêtre de limitation.
+- **Acceptation des conditions** : l'application garde la version des conditions acceptées et l'heure de l'acceptation.
 
 ### Le temps
 
@@ -58,7 +83,14 @@ Les garanties critiques sont portées par la base, pas par le code applicatif, p
 
 ### Les tâches de fond
 
-La libération des retenues échues (chaque minute) et la réconciliation avec le prestataire (toutes les 5 minutes, et au démarrage) tournent dans le processus de l'application, sans ordonnanceur externe. Un verrou en base garantit qu'une seule instance les exécute à la fois ; elles sont idempotentes.
+La libération des retenues échues (chaque minute) et la réconciliation avec le prestataire (toutes les 5 minutes, et au démarrage) tournent dans le processus de l'application, sans ordonnanceur externe.
+
+- **Une seule instance à la fois** : un bail en base, qui expire de lui-même si l'instance qui le tient se fige. Pas de verrou de session, qui ne survit pas à un pool de connexions partagées par transaction.
+- **Elles sont idempotentes**, et chacune publie l'heure de son dernier passage réussi, que le contrôle de santé expose ; au-delà de deux périodes sans passage, une alerte part (ADR 0003).
+
+### Les gestes de l'atelier
+
+La vue de l'atelier est hors de ce cadrage, mais ses gestes minimaux sont fixés dès maintenant, pour que l'état des réservations reste juste quand elle viendra : bloquer un créneau (rendez-vous pris par téléphone, fermeture, absence d'un mécanicien) ; annuler une réservation et rembourser ; enregistrer la venue ou l'absence ; enregistrer un remboursement fait par un autre moyen ; voir les alertes. Elle est requise avant toute mise en service réelle (ADR 0001, « Passer au réel ») et demandera une authentification, à modéliser alors.
 
 ### Les migrations
 
