@@ -126,6 +126,8 @@ test("[annulation/annuler-la-veille-au-matin-et-etre-rembourse] la veille à 10 
   );
   await etape(page, "Alors sa réservation est annulée", async () => {
     await expect(annulee(page)).toBeVisible();
+    // Au clavier, le focus suit : il va au titre du résultat, qui remplace le bouton.
+    await expect(annulee(page)).toBeFocused();
     await expect(page.locator(".resultat .intro")).toContainText(
       "Votre créneau du jeudi 11 mars à 14 h 30 est libéré",
     );

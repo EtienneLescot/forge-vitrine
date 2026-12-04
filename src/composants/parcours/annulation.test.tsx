@@ -267,6 +267,13 @@ describe("la demande envoyée par le navigateur", () => {
     expect(await demanderAnnulation("voir", {}, panne)).toEqual({
       statut: "indisponible",
     });
+    // La réponse d'une annulation perdue en route : elle a pu partir, la page le dit.
+    expect(
+      await demanderAnnulation("annuler", { jeton: "abc" }, panne),
+    ).toEqual({ statut: "incertaine" });
+    expect(texte(rendre({ statut: "incertaine" }))).toContain(
+      "Nous ne savons pas si votre annulation est partie",
+    );
   });
 
   it("les horaires d'ouverture en une ligne", () => {

@@ -20,7 +20,8 @@ import { ReservationAnnulee } from "./non-confirmee";
 export type Affichage =
   | VueDAnnulation
   | { readonly statut: "chargement" }
-  | { readonly statut: "indisponible" };
+  | { readonly statut: "indisponible" }
+  | { readonly statut: "incertaine" };
 
 const TELEPHONE = insecable(COORDONNEES.telephone);
 
@@ -226,6 +227,13 @@ export function AffichageDAnnulation({
         <Message
           titre="L'annulation en ligne est momentanément indisponible"
           texte={`Réessayez dans quelques minutes, ou appelez l'atelier au ${TELEPHONE}.`}
+        />
+      );
+    case "incertaine":
+      return (
+        <Message
+          titre="Nous ne savons pas si votre annulation est partie"
+          texte={`La connexion a été coupée avant la réponse. Sur le navigateur de votre réservation, « Ma réservation » l'indique ; sinon, appelez l'atelier au ${TELEPHONE}. Rien ne sera remboursé deux fois.`}
         />
       );
     case "chargement":

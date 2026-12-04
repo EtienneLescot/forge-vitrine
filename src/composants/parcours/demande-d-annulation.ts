@@ -25,7 +25,11 @@ const VUES: readonly VueDAnnulation["statut"][] = [
 const estUneVue = (corps: CorpsDAnnulation): corps is VueDAnnulation =>
   (VUES as readonly string[]).includes(corps.statut);
 
-/** Demande au serveur de voir ou d'annuler ; une panne, un refus ou une limite deviennent « indisponible ». */
+/**
+ * Demande au serveur de voir ou d'annuler. Un refus, une limite ou une panne annoncée deviennent
+ * « indisponible » ; une annulation dont la réponse s'est perdue en route est « incertaine » : elle a
+ * pu partir, et le client doit le savoir avant de réessayer ou d'appeler.
+ */
 export async function demanderAnnulation(
   geste: "voir" | "annuler",
   designation: DesignationDuNavigateur,
@@ -42,6 +46,6 @@ export async function demanderAnnulation(
     const corps = (await reponse.json()) as CorpsDAnnulation;
     return estUneVue(corps) ? corps : { statut: "indisponible" };
   } catch {
-    return { statut: "indisponible" };
+    return { statut: geste === "annuler" ? "incertaine" : "indisponible" };
   }
 }
