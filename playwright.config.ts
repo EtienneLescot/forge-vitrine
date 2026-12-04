@@ -2,8 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 import { VIDEO } from "forge-kit/lib/demo.mjs";
 
 // En CI, les scénarios sont joués sur la preview (BASE_URL) : l'image de production, sa base
-// PostgreSQL éphémère et l'horloge pilotable de la démonstration. Sur le poste, sur le serveur de
-// développement branché à une base PGlite en mémoire.
+// PostgreSQL éphémère et l'horloge pilotable de la démonstration. Sur le poste, sur la même sortie
+// autonome que l'image, disposée comme dans l'image, branchée à une base PGlite en mémoire.
 const baseURL = process.env.BASE_URL;
 const local = !baseURL;
 const PORT_APPLICATION = 3140;
@@ -30,11 +30,13 @@ export default defineConfig({
           reuseExistingServer: false,
         },
         {
-          command: `node migrate.mjs && npx next dev --port ${PORT_APPLICATION}`,
+          command:
+            "npm run build && cp -R .next/static .next/standalone/.next/ && node migrate.mjs && node .next/standalone/server.js",
           url: `http://localhost:${PORT_APPLICATION}/api/sante`,
           reuseExistingServer: false,
           timeout: 180_000,
           env: {
+            PORT: String(PORT_APPLICATION),
             DATABASE_URL: `postgres://postgres:postgres@localhost:${PORT_BASE}/postgres?sslmode=disable`,
             // Le serveur PGlite ne sert qu'une requête à la fois, toutes connexions confondues.
             DATABASE_POOL_MAX: "1",

@@ -1,4 +1,4 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 // Les outils des scénarios de réservation : l'horloge de la démonstration, des coordonnées de test,
 // et la saisie du formulaire comme le ferait un client.
@@ -101,16 +101,4 @@ export async function largeurs(page: Page) {
     contenu: document.documentElement.scrollWidth,
     ecran: document.documentElement.clientWidth,
   }));
-}
-
-/** L'élément qui a le focus montre-t-il un contour visible ? */
-export async function focusVisible(cible: Locator) {
-  return cible.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return {
-      visible: el.matches(":focus-visible"),
-      contour: style.outlineStyle,
-      epaisseur: Number.parseFloat(style.outlineWidth),
-    };
-  });
 }

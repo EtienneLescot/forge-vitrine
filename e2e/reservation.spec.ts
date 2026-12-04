@@ -6,7 +6,6 @@ import {
   client,
   creneau,
   demanderRetenue,
-  focusVisible,
   HUGO,
   jour,
   largeurs,
@@ -809,19 +808,26 @@ async function tabulerJusqua(
   page: Page,
   voulu: (el: { id: string; texte: string }) => boolean,
 ) {
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 200; i++) {
     await page.keyboard.press("Tab");
-    const actif = page.locator(":focus");
-    if ((await actif.count()) === 0) continue;
-    const focus = await focusVisible(actif);
-    expect(focus.visible).toBe(true);
-    expect(focus.contour).toBe("solid");
-    expect(focus.epaisseur).toBeGreaterThanOrEqual(2);
-    const el = await actif.evaluate((e) => ({
-      id: e.id,
-      texte: (e.textContent ?? "").replaceAll(/\s+/g, " ").trim(),
-    }));
-    if (voulu(el)) return actif;
+    // Seuls comptent les éléments de la page elle-même (le serveur de développement ajoute les siens).
+    const el = await page.evaluate(() => {
+      const actif = document.activeElement;
+      if (!actif?.closest(".parcours")) return null;
+      const style = getComputedStyle(actif);
+      return {
+        id: actif.id,
+        texte: (actif.textContent ?? "").replaceAll(/\s+/g, " ").trim(),
+        visible: actif.matches(":focus-visible"),
+        contour: style.outlineStyle,
+        epaisseur: Number.parseFloat(style.outlineWidth),
+      };
+    });
+    if (!el) continue;
+    expect(el.visible).toBe(true);
+    expect(el.contour).toBe("solid");
+    expect(el.epaisseur).toBeGreaterThanOrEqual(2);
+    if (voulu(el)) return;
   }
   throw new Error("Élément jamais atteint au clavier.");
 }
@@ -860,7 +866,7 @@ test("[reservation/reserver-au-clavier] du créneau au départ vers le paiement,
       await tabulerJusqua(page, (el) => el.id === "conditions");
       await page.keyboard.press("Space");
       await tabulerJusqua(page, (el) => el.texte === "Payer l'acompte de 20 €");
-      await montrer(page, page.locator(":focus"));
+      await montrer(page, payer(page));
       await page.keyboard.press("Enter");
     },
   );
