@@ -231,8 +231,8 @@ export function AffichageDAnnulation({
     case "chargement":
       return (
         <Message
-          titre="Annuler ma réservation"
-          texte="Lecture de votre réservation…"
+          titre="Lecture de votre réservation…"
+          texte={`Si rien ne s'affiche, appelez l'atelier au ${TELEPHONE}.`}
         />
       );
   }
