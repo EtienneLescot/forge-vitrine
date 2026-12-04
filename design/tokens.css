@@ -1,0 +1,46 @@
+/* Généré par `npx forge tokens --css` depuis les tokens du design system. Ne pas modifier à la main. */
+:root {
+  --color-fond: #FBF6EA;
+  --color-surface: #FFFDF8;
+  --color-surface-teintee: #EAF1E9;
+  --color-texte: #1D2621;
+  --color-texte-discret: #4E5A53;
+  --color-primaire: #1F5240;
+  --color-primaire-fonce: #173F31;
+  --color-sur-primaire: #FBF6EA;
+  --color-sur-primaire-discret: #D3E2D8;
+  --color-accent: #F0B429;
+  --color-accent-clair: #FCEFC4;
+  --color-sur-accent: #1D2621;
+  --color-bordure: #E3D9C2;
+  --font-famille-titre: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-famille-texte: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-taille-legende: 0.8125rem;
+  --font-taille-petite: 0.9375rem;
+  --font-taille-texte: 1.0625rem;
+  --font-taille-intro: 1.25rem;
+  --font-taille-titre-3: 1.375rem;
+  --font-taille-titre-2: 2rem;
+  --font-taille-titre-1: 2.5rem;
+  --font-taille-affiche: 3.5rem;
+  --font-graisse-normale: 400;
+  --font-graisse-moyenne: 600;
+  --font-graisse-forte: 700;
+  --font-interligne-serre: 1.15;
+  --font-interligne-texte: 1.6;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+  --radius-petit: 6px;
+  --radius-moyen: 12px;
+  --radius-grand: 20px;
+  --radius-pilule: 999px;
+  --shadow-carte: 0px 2px 8px 0px #1D26211A;
+  --shadow-relief: 0px 12px 32px -8px #1D262129;
+}
