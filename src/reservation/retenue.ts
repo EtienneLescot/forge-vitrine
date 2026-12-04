@@ -1,7 +1,7 @@
 // La retenue d'un créneau, en une transaction. Les garanties qui doivent tenir sous la concurrence
 // sont confiées à la base : l'index unique partiel arbitre entre deux demandes du même créneau, et
 // des verrous de transaction font passer l'une après l'autre les demandes d'une même personne.
-import { and, desc, eq, gt, gte, lt, lte, max, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, lte, max, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { reservations } from "@/db/schema";
 import {
@@ -40,12 +40,15 @@ export type IssueDeRetenue =
   | { readonly statut: "accord-requis" }
   | { readonly statut: "limite-atteinte" };
 
-/** Une réservation active occupe son créneau : confirmée, ou retenue et pas encore échue. */
+/**
+ * Une réservation occupe son créneau quand elle le tient (confirmée, remboursement non demandé,
+ * contestée après une confirmation), ou qu'elle est retenue et pas encore échue.
+ */
 const occupe = (maintenant: Date) =>
-  or(
-    eq(reservations.etat, "confirmee"),
-    and(
-      eq(reservations.etat, "retenue"),
+  and(
+    eq(reservations.tientLeCreneau, true),
+    or(
+      ne(reservations.etat, "retenue"),
       gt(reservations.retenueJusqua, maintenant),
     ),
   );
@@ -224,7 +227,7 @@ export async function retenir(
         })
         .onConflictDoNothing({
           target: reservations.creneau,
-          where: sql`etat in ('retenue', 'confirmee')`,
+          where: sql`tient_le_creneau`,
         })
         .returning({ id: reservations.id });
       return inseree.length === 1

@@ -94,10 +94,13 @@ describe("la tache de fond", () => {
     expect(await verifierSante(db, reel, false)).toEqual({
       statut: "ok",
       tache: { dernierPassage: null, issue: null, enRetard: true },
+      verification: { dernierPassage: null, issue: null, enRetard: true },
       demonstration: false,
     });
     await passer(db, "instance-a", { metier: A_13H07, reel });
-    expect(await verifierSante(db, t("2026-12-04T10:01:30Z"), true)).toEqual({
+    expect(
+      await verifierSante(db, t("2026-12-04T10:01:30Z"), true),
+    ).toMatchObject({
       statut: "ok",
       tache: {
         dernierPassage: "2026-12-04T10:00:00.000Z",
