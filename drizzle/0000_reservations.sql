@@ -34,7 +34,6 @@ CREATE TABLE "reservations" (
 	"accord_moins_de_24h" boolean DEFAULT false NOT NULL,
 	"cree_le" timestamp with time zone NOT NULL,
 	"coordonnees_effacees_le" timestamp with time zone,
-	CONSTRAINT "reservations_cookie_hache_unique" UNIQUE("cookie_hache"),
 	CONSTRAINT "etat_connu" CHECK ("reservations"."etat" in ('retenue', 'confirmee', 'expiree')),
 	CONSTRAINT "coordonnees_toutes_ou_effacees" CHECK (("reservations"."prenom" is not null and "reservations"."nom" is not null and "reservations"."email" is not null and "reservations"."telephone" is not null and "reservations"."coordonnees_effacees_le" is null)
         or ("reservations"."prenom" is null and "reservations"."nom" is null and "reservations"."email" is null and "reservations"."telephone" is null and "reservations"."coordonnees_effacees_le" is not null)),
@@ -44,5 +43,6 @@ CREATE TABLE "reservations" (
 CREATE INDEX "journal_par_reservation" ON "journal_operations" USING btree ("reservation");--> statement-breakpoint
 CREATE UNIQUE INDEX "reservations_un_creneau_actif" ON "reservations" USING btree ("creneau") WHERE etat in ('retenue', 'confirmee');--> statement-breakpoint
 CREATE INDEX "reservations_retenues_par_echeance" ON "reservations" USING btree ("retenue_jusqua") WHERE etat = 'retenue';--> statement-breakpoint
+CREATE INDEX "reservations_par_cookie" ON "reservations" USING btree ("cookie_hache");--> statement-breakpoint
 CREATE INDEX "reservations_par_email" ON "reservations" USING btree ("email");--> statement-breakpoint
 CREATE INDEX "reservations_par_telephone" ON "reservations" USING btree ("telephone");

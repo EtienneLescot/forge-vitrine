@@ -10,7 +10,8 @@ import {
   effacerCoordonneesEchues,
   expirerRetenuesEchues,
   retenir,
-  retenueDuNavigateur,
+  dernierCreneauDuNavigateur,
+  retenuesDuNavigateur,
   type DemandeDeRetenue,
 } from "./retenue";
 import { ecrireHeureDe } from "./temps";
@@ -389,7 +390,7 @@ describe("le journal et les états", () => {
   });
 });
 
-describe("la retenue vue par le navigateur qui l'a faite", () => {
+describe("les retenues vues par le navigateur qui les a faites", () => {
   let db: Db;
   beforeEach(async () => {
     db = await baseDeTest();
@@ -401,29 +402,51 @@ describe("la retenue vue par le navigateur qui l'a faite", () => {
       demande(JEUDI, CAMILLE, { cookieHache: "empreinte-de-camille" }),
       A_13H07,
     );
-    const vue = await retenueDuNavigateur(
+    const vues = await retenuesDuNavigateur(
       db,
       "empreinte-de-camille",
       t("2027-03-09T13:10:00+01:00"),
     );
-    expect(vue).toEqual({
-      prenom: "Camille",
-      creneau: JEUDI,
-      jusqua: t("2027-03-09T13:22:00+01:00"),
-      enCours: true,
-    });
+    expect(vues).toEqual([
+      {
+        prenom: "Camille",
+        creneau: JEUDI,
+        jusqua: t("2027-03-09T13:22:00+01:00"),
+        enCours: true,
+      },
+    ]);
     expect(
-      await retenueDuNavigateur(db, "une-autre-empreinte", A_13H07),
-    ).toBeNull();
+      await retenuesDuNavigateur(db, "une-autre-empreinte", A_13H07),
+    ).toEqual([]);
+    const plusTard = await retenuesDuNavigateur(
+      db,
+      "empreinte-de-camille",
+      t("2027-03-09T13:22:00+01:00"),
+    );
+    expect(plusTard[0].enCours).toBe(false);
+  });
+
+  it("garde ensemble les retenues d'un même navigateur, la plus récente d'abord, et le dernier créneau", async () => {
+    await retenir(
+      db,
+      demande(SAMEDI_MIDI, CAMILLE, { cookieHache: "empreinte-de-camille" }),
+      A_13H07,
+    );
+    await retenir(
+      db,
+      demande(JEUDI, CAMILLE, { cookieHache: "empreinte-de-camille" }),
+      t("2027-03-09T13:09:00+01:00"),
+    );
+    const vues = await retenuesDuNavigateur(
+      db,
+      "empreinte-de-camille",
+      t("2027-03-09T13:10:00+01:00"),
+    );
+    expect(vues.map((v) => v.creneau)).toEqual([JEUDI, SAMEDI_MIDI]);
     expect(
-      (
-        await retenueDuNavigateur(
-          db,
-          "empreinte-de-camille",
-          t("2027-03-09T13:22:00+01:00"),
-        )
-      )?.enCours,
-    ).toBe(false);
+      await dernierCreneauDuNavigateur(db, "empreinte-de-camille"),
+    ).toEqual(SAMEDI_MIDI);
+    expect(await dernierCreneauDuNavigateur(db, "inconnue")).toBeNull();
   });
 
   it("ne montre plus rien une fois les coordonnées effacées", async () => {
@@ -436,8 +459,8 @@ describe("la retenue vue par le navigateur qui l'a faite", () => {
     await expirerRetenuesEchues(db, lendemain);
     await effacerCoordonneesEchues(db, lendemain);
     expect(
-      await retenueDuNavigateur(db, "empreinte-de-camille", lendemain),
-    ).toBeNull();
+      await retenuesDuNavigateur(db, "empreinte-de-camille", lendemain),
+    ).toEqual([]);
   });
 });
 

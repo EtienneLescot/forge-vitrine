@@ -112,9 +112,39 @@ describe("ce que les pages affichent", () => {
       enCours: true,
     });
     expect(vue?.creneau.date).toBe("Jeudi 11 mars 2027");
+    expect(vue?.autres).toEqual([]);
     expect(await vueDeLaRetenue(db, undefined, A_13H)).toBeNull();
     expect(await vueDeLaRetenue(db, "un-autre-jeton", A_13H)).toBeNull();
     expect(await vueDeLaRetenue(db, "x".repeat(200), A_13H)).toBeNull();
+  });
+
+  it("montre aussi les autres retenues du même navigateur", async () => {
+    await retenirJeudi("jeton-de-camille");
+    await retenir(
+      db,
+      {
+        creneau: new Date("2027-03-13T11:00:00.000Z"),
+        coordonnees: {
+          prenom: "Camille",
+          nom: "Roux",
+          email: "camille.roux@example.com",
+          telephone: "+33639981234",
+        },
+        accordMoinsDe24h: false,
+        conditionsVersion: "2026-12-04",
+        cookieHache: empreinte("jeton-de-camille"),
+      },
+      new Date("2027-03-09T13:09:00+01:00"),
+    );
+    const vue = await vueDeLaRetenue(
+      db,
+      "jeton-de-camille",
+      new Date("2027-03-09T13:10:00+01:00"),
+    );
+    expect(vue?.creneau.date).toBe("Samedi 13 mars 2027");
+    expect(
+      vue?.autres.map((a) => [a.creneau.date, a.jusqua, a.enCours]),
+    ).toEqual([["Jeudi 11 mars 2027", "13 h 22", true]]);
   });
 
   it("écrit les liens du parcours", () => {

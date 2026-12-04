@@ -1,7 +1,7 @@
 // La retenue d'un créneau, en une transaction. Les garanties qui doivent tenir sous la concurrence
 // sont confiées à la base : l'index unique partiel arbitre entre deux demandes du même créneau, et
 // des verrous de transaction font passer l'une après l'autre les demandes d'une même personne.
-import { and, eq, gt, gte, lt, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, lte, max, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { reservations } from "@/db/schema";
 import {
@@ -251,13 +251,16 @@ export type RetenueDuNavigateur = {
   readonly enCours: boolean;
 };
 
-/** La retenue rattachée à ce cookie, ou null : cookie inconnu, ou coordonnées déjà effacées. */
-export async function retenueDuNavigateur(
+/**
+ * Les retenues rattachées à ce cookie, de la plus récente à la plus ancienne ; aucune pour un cookie
+ * inconnu, ni pour une retenue dont les coordonnées sont déjà effacées.
+ */
+export async function retenuesDuNavigateur(
   db: Db,
   cookieHache: string,
   maintenant: Date,
-): Promise<RetenueDuNavigateur | null> {
-  const [ligne] = await db
+): Promise<RetenueDuNavigateur[]> {
+  const lignes = await db
     .select({
       prenom: reservations.prenom,
       creneau: reservations.creneau,
@@ -266,15 +269,33 @@ export async function retenueDuNavigateur(
     })
     .from(reservations)
     .where(eq(reservations.cookieHache, cookieHache))
-    .limit(1);
-  if (!ligne?.prenom) return null;
-  return {
-    prenom: ligne.prenom,
-    creneau: ligne.creneau,
-    jusqua: ligne.jusqua,
-    enCours:
-      ligne.etat === "retenue" && ligne.jusqua.getTime() > maintenant.getTime(),
-  };
+    .orderBy(desc(reservations.creeLe), desc(reservations.creneau))
+    .limit(10);
+  return lignes.flatMap((l) =>
+    l.prenom
+      ? [
+          {
+            prenom: l.prenom,
+            creneau: l.creneau,
+            jusqua: l.jusqua,
+            enCours:
+              l.etat === "retenue" && l.jusqua.getTime() > maintenant.getTime(),
+          },
+        ]
+      : [],
+  );
+}
+
+/** Le dernier créneau rattaché à ce cookie : le cookie vit jusqu'à lui. */
+export async function dernierCreneauDuNavigateur(
+  db: Db,
+  cookieHache: string,
+): Promise<Date | null> {
+  const [ligne] = await db
+    .select({ creneau: max(reservations.creneau) })
+    .from(reservations)
+    .where(eq(reservations.cookieHache, cookieHache));
+  return ligne?.creneau ?? null;
 }
 
 /** Passe à l'état expiré les retenues échues ; rend leur nombre. Idempotent. */

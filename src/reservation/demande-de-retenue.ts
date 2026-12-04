@@ -12,7 +12,7 @@ import {
 import { decrireCreneau, type DescriptionDeCreneau } from "./description";
 import { adresseDuClient, type LimiteDeDebit } from "./limite-de-debit";
 import { CONDITIONS } from "./offre";
-import { retenir } from "./retenue";
+import { dernierCreneauDuNavigateur, retenir } from "./retenue";
 import { lireCreneau } from "./creneau-lu";
 
 export const COOKIE_RESERVATION = "reservation";
@@ -20,7 +20,12 @@ const TAILLE_MAX = 4_096;
 
 export type CorpsDeReponse =
   | { statut: "retenue"; jusqua: string }
-  | { statut: "champs"; erreurs: ErreursDeChamps }
+  | {
+      statut: "champs";
+      erreurs: ErreursDeChamps;
+      /** Le créneau tel qu'il se présente maintenant : il a pu passer sous les 24 h depuis l'ouverture de la page. */
+      creneau?: DescriptionDeCreneau;
+    }
   | {
       statut: "creneau-pris" | "creneau-indisponible";
       proches: DescriptionDeCreneau[];
@@ -44,6 +49,17 @@ export type Dependances = {
 /** L'empreinte SHA-256 d'un cookie de réservation : la seule forme gardée en base. */
 export function empreinte(jeton: string): string {
   return createHash("sha256").update(jeton).digest("hex");
+}
+
+/** Le jeton du cookie de réservation que le navigateur présente, s'il en a la forme ; sinon null. */
+export function jetonDuNavigateur(entetes: Headers): string | null {
+  for (const morceau of (entetes.get("cookie") ?? "").split(";")) {
+    const [nom, valeur] = morceau.trim().split("=");
+    if (nom === COOKIE_RESERVATION && /^[\w-]{43}$/.test(valeur ?? "")) {
+      return valeur;
+    }
+  }
+  return null;
 }
 
 /** Le cookie de réservation : 256 bits d'aléa, illisible par les scripts, envoyé au seul site, jusqu'au créneau. */
@@ -74,13 +90,36 @@ export function origineDuSite(entetes: Headers): boolean {
   }
 }
 
+/** Le corps, lu au plus jusqu'à TAILLE_MAX octets : une demande plus lourde est coupée sans être lue en entier. */
+export async function lireTexteBorne(
+  requete: Request,
+  max = TAILLE_MAX,
+): Promise<string | null> {
+  if (Number(requete.headers.get("content-length") ?? 0) > max) return null;
+  if (!requete.body) return "";
+  const lecteur = requete.body.getReader();
+  const morceaux: Uint8Array[] = [];
+  let taille = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    taille += value.byteLength;
+    if (taille > max) {
+      await lecteur.cancel();
+      return null;
+    }
+    morceaux.push(value);
+  }
+  return Buffer.concat(morceaux).toString("utf8");
+}
+
 async function lireCorps(
   requete: Request,
 ): Promise<Record<string, unknown> | null> {
   if (!requete.headers.get("content-type")?.startsWith("application/json"))
     return null;
-  const texte = await requete.text();
-  if (texte.length > TAILLE_MAX) return null;
+  const texte = await lireTexteBorne(requete);
+  if (texte === null) return null;
   try {
     const corps: unknown = JSON.parse(texte);
     return corps && typeof corps === "object" && !Array.isArray(corps)
@@ -122,10 +161,16 @@ export async function traiterDemandeDeRetenue(
     erreurs.accordMoinsDe24h = MESSAGES.accordMoinsDe24h;
   }
   if (!validation.ok || Object.keys(erreurs).length > 0) {
-    return repondre(400, { statut: "champs", erreurs });
+    return repondre(400, {
+      statut: "champs",
+      erreurs,
+      creneau: decrireCreneau(creneau, maintenant),
+    });
   }
 
-  const jeton = randomBytes(32).toString("base64url");
+  // Un navigateur qui a déjà un cookie de réservation le garde : ses retenues s'affichent ensemble.
+  const jeton =
+    jetonDuNavigateur(requete.headers) ?? randomBytes(32).toString("base64url");
   try {
     const issue = await retenir(
       db,
@@ -139,12 +184,14 @@ export async function traiterDemandeDeRetenue(
       maintenant,
     );
     switch (issue.statut) {
-      case "retenue":
+      case "retenue": {
+        const dernier = await dernierCreneauDuNavigateur(db, empreinte(jeton));
         return repondre(
           201,
           { statut: "retenue", jusqua: issue.jusqua.toISOString() },
-          { "Set-Cookie": cookieDeReservation(jeton, creneau) },
+          { "Set-Cookie": cookieDeReservation(jeton, dernier ?? creneau) },
         );
+      }
       case "creneau-pris":
       case "creneau-indisponible":
         return repondre(409, {
@@ -155,6 +202,7 @@ export async function traiterDemandeDeRetenue(
         return repondre(400, {
           statut: "champs",
           erreurs: { accordMoinsDe24h: MESSAGES.accordMoinsDe24h },
+          creneau: decrireCreneau(creneau, maintenant),
         });
       case "limite-atteinte":
         return repondre(409, { statut: "limite-atteinte" });

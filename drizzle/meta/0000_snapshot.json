@@ -1,5 +1,5 @@
 {
-  "id": "30e8f2a6-d346-4f32-8024-d417da1f0695",
+  "id": "c2b1f361-3034-460e-94c6-1ecc7825bc75",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -270,6 +270,21 @@
           "method": "btree",
           "with": {}
         },
+        "reservations_par_cookie": {
+          "name": "reservations_par_cookie",
+          "columns": [
+            {
+              "expression": "cookie_hache",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "reservations_par_email": {
           "name": "reservations_par_email",
           "columns": [
@@ -303,15 +318,7 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "reservations_cookie_hache_unique": {
-          "name": "reservations_cookie_hache_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "cookie_hache"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "etat_connu": {

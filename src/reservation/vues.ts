@@ -10,7 +10,7 @@ import {
 import { empreinte } from "./demande-de-retenue";
 import { decrireCreneau, type DescriptionDeCreneau } from "./description";
 import { lireCreneau } from "./creneau-lu";
-import { creneauxPris, retenueDuNavigateur } from "./retenue";
+import { creneauxPris, retenuesDuNavigateur } from "./retenue";
 import {
   ajouterJours,
   comparerDates,
@@ -108,26 +108,31 @@ export async function vueDesCoordonnees(
   return pris.has(debut.getTime()) ? null : decrireCreneau(debut, maintenant);
 }
 
-export type VueDeLaRetenue = {
+export type RetenueAffichee = {
   prenom: string;
   creneau: DescriptionDeCreneau;
   jusqua: string;
   enCours: boolean;
 };
 
-/** La retenue du navigateur qui porte ce cookie ; null sans cookie ou pour un cookie inconnu. */
+export type VueDeLaRetenue = RetenueAffichee & {
+  /** Les autres retenues faites depuis ce navigateur, de la plus récente à la plus ancienne. */
+  autres: RetenueAffichee[];
+};
+
+/** Les retenues du navigateur qui porte ce cookie, la plus récente en tête ; null sans cookie ou pour un cookie inconnu. */
 export async function vueDeLaRetenue(
   db: Db,
   jeton: string | undefined,
   maintenant: Date,
 ): Promise<VueDeLaRetenue | null> {
   if (!jeton || jeton.length > 100) return null;
-  const retenue = await retenueDuNavigateur(db, empreinte(jeton), maintenant);
-  if (!retenue) return null;
-  return {
-    prenom: retenue.prenom,
-    creneau: decrireCreneau(retenue.creneau, maintenant),
-    jusqua: ecrireHeureDe(retenue.jusqua),
-    enCours: retenue.enCours,
-  };
+  const retenues = await retenuesDuNavigateur(db, empreinte(jeton), maintenant);
+  const [derniere, ...autres] = retenues.map((r) => ({
+    prenom: r.prenom,
+    creneau: decrireCreneau(r.creneau, maintenant),
+    jusqua: ecrireHeureDe(r.jusqua),
+    enCours: r.enCours,
+  }));
+  return derniere ? { ...derniere, autres } : null;
 }

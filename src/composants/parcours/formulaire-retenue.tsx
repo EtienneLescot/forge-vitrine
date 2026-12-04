@@ -294,6 +294,8 @@ export function FormulaireRetenue({
       return;
     }
     if (issue.type === "champs") {
+      // Le créneau a pu passer sous les 24 h depuis l'ouverture : la page suit ce que dit le serveur.
+      if (issue.creneau?.debut === creneau.debut) setCreneau(issue.creneau);
       setAlerte(null);
       setErreurs(issue.erreurs);
       return;

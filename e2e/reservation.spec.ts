@@ -610,6 +610,121 @@ test("[reservation/limiter-les-retenues-d-une-meme-personne] six demandes simult
   expect(statuts.filter((s) => s === 409)).toHaveLength(4);
 });
 
+test("[reservation/limiter-le-debit-d-une-meme-adresse] passé 30 demandes en un quart d'heure, le serveur refuse la suivante de la même adresse", async ({
+  request,
+  baseURL,
+}) => {
+  await nousSommesLe(request, MARDI_9_MARS_13H);
+  // Des demandes sans créneau valide : comptées par la limite de débit, sans rien retenir.
+  const statuts: number[] = [];
+  for (let n = 0; n < 31; n++) {
+    const r = await demanderRetenue(
+      request,
+      baseURL!,
+      "pas un créneau",
+      client(n),
+    );
+    statuts.push(r.status());
+  }
+  expect(statuts.slice(0, 30).every((s) => s === 400)).toBe(true);
+  expect(statuts[30]).toBe(429);
+});
+
+test("[reservation/prevenir-pour-un-creneau-a-moins-de-24-h] une page ouverte à 24 h 30 du créneau montre l'avertissement si le seuil passe avant le paiement", async ({
+  page,
+  request,
+}) => {
+  await etape(
+    page,
+    "Étant donné que Camille Roux ouvre à 13 h le récapitulatif du mercredi 10 mars à 13 h 30",
+    async () => {
+      await nousSommesLe(request, MARDI_9_MARS_13H);
+      await page.goto("/reserver?semaine=2027-03-08");
+      await choisirPuisContinuer(page, "Mercredi 10 mars à 13 h 30");
+      await expect(page.locator("#avertissement-24h")).toHaveCount(0);
+      await remplirCoordonnees(page, CAMILLE);
+      await accepterLesConditions(page);
+    },
+  );
+  await etape(
+    page,
+    "Quand elle part payer à 13 h 31, à moins de 24 h du créneau",
+    async () => {
+      await reglerHorloge(request, "2027-03-09T13:31:00+01:00");
+      await payer(page).click();
+    },
+  );
+  await etape(
+    page,
+    "Alors elle lit que l'acompte de 20 € ne pourra pas être remboursé en ligne",
+    async () => {
+      const avertissement = page.locator("#avertissement-24h");
+      await expect(avertissement).toContainText(
+        "Il est 13 h 31 et votre créneau commence demain à 13 h 30",
+      );
+      await expect(page.locator(".conditions")).not.toContainText("Jusqu'au");
+      await montrer(page, avertissement);
+    },
+  );
+  await etape(
+    page,
+    "Et elle ne peut partir payer qu'après l'avoir accepté",
+    async () => {
+      await expect(page.locator("#erreur-accordMoinsDe24h")).toBeVisible();
+      await page
+        .getByLabel(/J'ai compris que l'acompte de ce rendez-vous/)
+        .check();
+      await payer(page).click();
+      await expect(
+        page.getByRole("heading", { name: "Retenu jusqu'à 13 h 46" }),
+      ).toBeVisible();
+    },
+  );
+});
+
+test("[reservation/retenir-le-creneau-le-temps-de-payer] deux créneaux retenus depuis le même navigateur s'affichent tous les deux", async ({
+  page,
+  baseURL,
+}) => {
+  await nousSommesLe(page.request, "2027-03-09T13:07:00+01:00");
+  // Envoyées depuis le navigateur de Camille : elles partagent son cookie de réservation.
+  expect(
+    (
+      await demanderRetenue(
+        page.request,
+        baseURL!,
+        JEUDI_11_MARS_14H30,
+        CAMILLE,
+      )
+    ).status(),
+  ).toBe(201);
+  await reglerHorloge(page.request, "2027-03-09T13:09:00+01:00");
+  expect(
+    (
+      await demanderRetenue(
+        page.request,
+        baseURL!,
+        SAMEDI_13_MARS_MIDI,
+        CAMILLE,
+      )
+    ).status(),
+  ).toBe(201);
+  await page.goto("/reserver/retenue");
+  await expect(page.locator(".details")).toContainText("Samedi 13 mars 2027");
+  const autres = page.getByRole("region", {
+    name: "Vos autres créneaux sur ce navigateur",
+  });
+  await expect(autres).toContainText("Jeudi 11 mars 2027, 14 h 30 – 15 h 30");
+  await expect(autres).toContainText("retenu jusqu'à 13 h 22");
+  const cookies = await page.context().cookies();
+  expect(cookies.filter((c) => c.name === "reservation")).toHaveLength(1);
+  expect(cookies.find((c) => c.name === "reservation")).toMatchObject({
+    httpOnly: true,
+    secure: true,
+    sameSite: "Lax",
+  });
+});
+
 test("[reservation/lire-le-recapitulatif-et-les-conditions-d-annulation] Camille lit 59 €, 20 € et 39 €, et l'annulation en ligne jusqu'au mercredi 10 mars à 14 h 30", async ({
   page,
   request,

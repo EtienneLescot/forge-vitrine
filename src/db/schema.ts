@@ -42,8 +42,8 @@ export const reservations = pgTable(
     email: text("email"),
     /** Normalisé : au format international (+33…). */
     telephone: text("telephone"),
-    /** L'empreinte SHA-256 du cookie de réservation ; le cookie lui-même n'est jamais gardé. */
-    cookieHache: text("cookie_hache").unique(),
+    /** L'empreinte SHA-256 du cookie de réservation, commune aux retenues d'un même navigateur ; le cookie lui-même n'est jamais gardé. */
+    cookieHache: text("cookie_hache"),
     conditionsVersion: text("conditions_version").notNull(),
     conditionsAccepteesLe: instant("conditions_acceptees_le").notNull(),
     accordMoinsDe24h: boolean("accord_moins_de_24h").notNull().default(false),
@@ -65,6 +65,7 @@ export const reservations = pgTable(
     index("reservations_retenues_par_echeance")
       .on(t.retenueJusqua)
       .where(sql`etat = 'retenue'`),
+    index("reservations_par_cookie").on(t.cookieHache),
     index("reservations_par_email").on(t.email),
     index("reservations_par_telephone").on(t.telephone),
   ],

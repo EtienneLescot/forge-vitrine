@@ -5,6 +5,8 @@ import { baseDeTest } from "@/db/test-db";
 import {
   cookieDeReservation,
   empreinte,
+  jetonDuNavigateur,
+  lireTexteBorne,
   origineDuSite,
   traiterDemandeDeRetenue,
   type Dependances,
@@ -227,6 +229,54 @@ describe("le point d'entrée de la retenue", () => {
     expect(await seconde.json()).toEqual({ statut: "trop-de-demandes" });
   });
 
+  it("[reservation/ouvrir-la-page-de-la-retenue-depuis-un-autre-navigateur] garde le même cookie pour les retenues d'un même navigateur, jusqu'au dernier créneau", async () => {
+    const jeton = "b".repeat(43);
+    const premiere = await traiterDemandeDeRetenue(
+      demande(
+        { ...CORPS, creneau: "2027-03-13T11:00:00.000Z" },
+        { cookie: `reservation=${jeton}` },
+      ),
+      deps,
+    );
+    expect(premiere.headers.get("set-cookie")).toMatch(
+      new RegExp(
+        `^reservation=${jeton}; Path=/; Expires=Sat, 13 Mar 2027 11:00:00 GMT;`,
+      ),
+    );
+    const seconde = await traiterDemandeDeRetenue(
+      demande(CORPS, { cookie: `reservation=${jeton}` }),
+      deps,
+    );
+    // Le jeudi est plus tôt que le samedi : le cookie vit jusqu'au samedi.
+    expect(seconde.headers.get("set-cookie")).toMatch(
+      new RegExp(
+        `^reservation=${jeton}; Path=/; Expires=Sat, 13 Mar 2027 11:00:00 GMT;`,
+      ),
+    );
+    const lignes = await db.select().from(reservations);
+    expect(lignes.map((l) => l.cookieHache)).toEqual([
+      empreinte(jeton),
+      empreinte(jeton),
+    ]);
+  });
+
+  it("[reservation/prevenir-pour-un-creneau-a-moins-de-24-h] renvoie le créneau tel qu'il est maintenant, pour une page ouverte avant le seuil des 24 h", async () => {
+    // La page a été ouverte à 13 h, pour le lendemain à 13 h 30 ; la demande part à 13 h 31.
+    const lendemain = { ...CORPS, creneau: "2027-03-10T12:30:00.000Z" };
+    const reponse = await traiterDemandeDeRetenue(demande(lendemain), {
+      ...deps,
+      maintenant: new Date("2027-03-09T13:31:00+01:00"),
+    });
+    expect(reponse.status).toBe(400);
+    const corps = await reponse.json();
+    expect(corps.erreurs).toHaveProperty("accordMoinsDe24h");
+    expect(corps.creneau).toMatchObject({
+      moinsDe24h: true,
+      heureActuelle: "13 h 31",
+      relatif: "demain",
+    });
+  });
+
   describe("quand la base ne répond pas", () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -251,6 +301,45 @@ describe("le point d'entrée de la retenue", () => {
       );
       expect(JSON.stringify(journal.mock.calls)).not.toContain("camille");
     });
+  });
+});
+
+describe("le corps et le cookie d'une demande", () => {
+  const jeton = "a".repeat(43);
+
+  it("lit un corps court, et coupe un corps trop lourd sans le lire en entier", async () => {
+    expect(await lireTexteBorne(demande({ a: 1 }))).toBe('{"a":1}');
+    expect(await lireTexteBorne(demande("x".repeat(5000)))).toBeNull();
+    const annonce = new Request(`${SITE}/api/retenues`, {
+      method: "POST",
+      headers: { "content-length": "999999999" },
+      body: "{}",
+    });
+    expect(await lireTexteBorne(annonce)).toBeNull();
+    let lus = 0;
+    const flux = new ReadableStream<Uint8Array>({
+      pull(controle) {
+        lus += 1;
+        controle.enqueue(new Uint8Array(1024));
+        if (lus > 1000) controle.close();
+      },
+    });
+    const sansLongueur = new Request(`${SITE}/api/retenues`, {
+      method: "POST",
+      body: flux,
+      duplex: "half",
+    } as RequestInit);
+    expect(await lireTexteBorne(sansLongueur)).toBeNull();
+    expect(lus).toBeLessThan(10);
+    expect(await lireTexteBorne(new Request(SITE))).toBe("");
+  });
+
+  it("reconnaît le cookie de réservation du navigateur, et seulement sous sa forme attendue", () => {
+    const h = (cookie: string) => new Headers({ cookie });
+    expect(jetonDuNavigateur(h(`autre=1; reservation=${jeton}`))).toBe(jeton);
+    expect(jetonDuNavigateur(h("reservation=court"))).toBeNull();
+    expect(jetonDuNavigateur(h(`reservation=${"<".repeat(43)}`))).toBeNull();
+    expect(jetonDuNavigateur(new Headers())).toBeNull();
   });
 });
 

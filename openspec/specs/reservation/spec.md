@@ -62,7 +62,7 @@ Le départ vers le paiement d'un client qui a choisi un créneau proposé, donn�
 
 ### Requirement: Ne montrer la retenue qu'au navigateur qui l'a faite
 
-La page qui affiche une retenue SHALL n'en montrer le prénom, le créneau et l'heure de fin qu'au navigateur qui l'a faite, reconnu par un cookie de réservation aléatoire, protégé et valable jusqu'au créneau. Ailleurs, elle MUST n'afficher qu'un message neutre, sans donnée personnelle. Ces pages MUST NOT être gardées en cache ni transmises en référent.
+La page qui affiche une retenue SHALL n'en montrer le prénom, le créneau et l'heure de fin qu'au navigateur qui l'a faite, reconnu par un cookie de réservation aléatoire et protégé, commun à ses retenues et valable jusqu'au dernier créneau retenu. Ailleurs, elle MUST n'afficher qu'un message neutre, sans donnée personnelle. Ces pages MUST NOT être gardées en cache ni transmises en référent.
 
 #### Scenario: Ouvrir la page de la retenue depuis un autre navigateur
 

@@ -100,6 +100,25 @@ export default async function Retenue() {
             </a>
           </div>
         </section>
+        {vue.autres.length > 0 && (
+          <section className="carte" aria-labelledby="titre-autres">
+            <h2 id="titre-autres">Vos autres créneaux sur ce navigateur</h2>
+            <ul className="lignes">
+              {vue.autres.map((r) => (
+                <li key={r.creneau.debut}>
+                  <span>
+                    {r.creneau.date}, {r.creneau.heures}
+                  </span>
+                  <span className="montant">
+                    {r.enCours
+                      ? `retenu jusqu'à ${r.jusqua}`
+                      : "retenue terminée"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </Coquille>
   );

@@ -38,7 +38,11 @@ export function lireFormulaire(
 
 export type Issue =
   | { type: "retenue" }
-  | { type: "champs"; erreurs: ErreursDeChamps }
+  | {
+      type: "champs";
+      erreurs: ErreursDeChamps;
+      creneau?: DescriptionDeCreneau;
+    }
   | { type: "creneau-pris"; titre: string; proches: DescriptionDeCreneau[] }
   | { type: "message"; titre: string; texte: string };
 
@@ -87,7 +91,11 @@ export async function demanderRetenue(
     case "retenue":
       return { type: "retenue" };
     case "champs":
-      return { type: "champs", erreurs: reponse.erreurs };
+      return {
+        type: "champs",
+        erreurs: reponse.erreurs,
+        creneau: reponse.creneau,
+      };
     case "creneau-pris":
       return { type: "creneau-pris", titre: m.pris, proches: reponse.proches };
     case "creneau-indisponible":
