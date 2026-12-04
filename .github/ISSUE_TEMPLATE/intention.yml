@@ -1,0 +1,95 @@
+name: Intention
+description: Une intention prête à passer au build (contrat de contenu de forge-kit)
+title: "Intention : "
+labels: ["intention"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Une intention décrit un résultat attendu, en langage métier. Elle ne parle pas de code.
+        Un contrôle automatique vérifie la Definition of Ready dès la création, puis à chaque modification.
+  - type: textarea
+    id: probleme
+    attributes:
+      label: "Le problème et la valeur attendue"
+      description: "Quel problème, pour qui, et ce qui change une fois la fonctionnalité en ligne."
+    validations:
+      required: true
+  - type: textarea
+    id: dedans
+    attributes:
+      label: "Dans le périmètre"
+      description: "Ce que l'intention couvre, en liste."
+    validations:
+      required: true
+  - type: textarea
+    id: dehors
+    attributes:
+      label: "Hors périmètre"
+      description: "Ce qui est explicitement exclu, en liste."
+    validations:
+      required: true
+  - type: textarea
+    id: scenarios
+    attributes:
+      label: "Scénarios métier"
+      description: "Un scénario par bloc, séparés par une ligne vide. Chaque bloc a un titre, puis « Étant donné… », « Quand… », « Alors… »."
+      placeholder: "Réserver une salle libre\nÉtant donné que la salle Atlas est libre mardi de 10 h à 11 h\nQuand je la réserve sur ce créneau\nAlors ma réservation apparaît dans la liste"
+    validations:
+      required: true
+  - type: textarea
+    id: criteres
+    attributes:
+      label: "Critères de recette"
+      description: "Ce que le métier vérifiera sur l'application en ligne, en liste."
+    validations:
+      required: true
+  - type: textarea
+    id: contraintes
+    attributes:
+      label: "Contraintes"
+      description: "Exigences non fonctionnelles : sécurité, accessibilité, performance, données. Écrire « aucune » s’il n’y en a pas."
+    validations:
+      required: true
+  - type: dropdown
+    id: profil
+    attributes:
+      label: "Profil client"
+      description: "Le profil de modèles autorisé pour ce projet."
+      options:
+        - "Standard"
+        - "UE"
+        - "Souverain"
+    validations:
+      required: true
+  - type: input
+    id: appetit_duree
+    attributes:
+      label: "Appétit : durée"
+      description: "Durée maximale entre « prête » et la mise en ligne, par exemple « 2 h » ou « 45 min »."
+    validations:
+      required: true
+  - type: input
+    id: appetit_cout
+    attributes:
+      label: "Appétit : coût IA"
+      description: "Coût IA maximal du changement, en dollars équivalent API (mesuré par ccusage), par exemple « 15 $ »."
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: "Touche l'interface"
+      description: "Oui si l'intention change ce que l'utilisateur voit : la Definition of Ready exige alors une maquette."
+      options:
+        - "Oui"
+        - "Non"
+    validations:
+      required: false
+  - type: textarea
+    id: liens
+    attributes:
+      label: "Story map et maquettes"
+      description: "Liens vers le story map et les maquettes, ou la maquette en image. Obligatoire si l'intention touche l'interface."
+    validations:
+      required: false

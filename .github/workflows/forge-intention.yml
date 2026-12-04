@@ -1,0 +1,17 @@
+# La Definition of Ready de chaque intention.
+name: forge-intention
+
+on:
+  issues:
+    types: [opened, edited, reopened, labeled]
+
+permissions: {}
+
+jobs:
+  dor:
+    uses: EtienneLescot/forge-kit/.github/workflows/intention.yml@v0.4.0
+    with:
+      kit-ref: v0.4.0
+    permissions:
+      contents: read
+      issues: write
