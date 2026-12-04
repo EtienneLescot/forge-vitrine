@@ -35,5 +35,5 @@
 
 ## 5. Vérifier et archiver
 
-- [ ] 5.1 `npm run verifier`, `npx forge tokens`, `npm run e2e`
-- [ ] 5.2 Archiver le changement et valider toute la spec
+- [x] 5.1 `npm run verifier`, `npx forge tokens`, `npm run e2e`
+- [x] 5.2 Archiver le changement et valider toute la spec
