@@ -131,6 +131,14 @@ export function moinsDe24h(debut: Date, maintenant: Date): boolean {
   return debut.getTime() - maintenant.getTime() < VINGT_QUATRE_HEURES_MS;
 }
 
+/**
+ * L'annulation en ligne est-elle encore ouverte ? Au moins 24 h, 24 h pile comprises, entre
+ * maintenant et le début du créneau, en durée absolue : la négation exacte de `moinsDe24h`.
+ */
+export function annulableEnLigne(debut: Date, maintenant: Date): boolean {
+  return !moinsDe24h(debut, maintenant);
+}
+
 /** L'instant limite de l'annulation en ligne : 24 h avant le créneau. */
 export function limiteAnnulation(debut: Date): Date {
   return new Date(debut.getTime() - VINGT_QUATRE_HEURES_MS);

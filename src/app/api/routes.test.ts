@@ -172,6 +172,24 @@ describe("les routes du serveur", () => {
     expect(await db.select().from(reservations)).toEqual([]);
   });
 
+  it("[annulation/un-lien-invente] le point d'entrée de l'annulation répond à un jeton inventé par la page générique, sans rien écrire", async () => {
+    const { POST } = await import("./annulation/route");
+    const reponse = await POST(
+      new Request("http://localhost/api/annulation", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({ geste: "annuler", jeton: "k".repeat(43) }),
+      }),
+    );
+    expect(reponse.status).toBe(404);
+    expect(await reponse.json()).toEqual({ statut: "inconnue" });
+    expect(await db.select().from(reservations)).toEqual([]);
+  });
+
   it("en démonstration, le pilotage fait passer la vérification et rend les alertes", async () => {
     const tache = await import("./pilotage/tache/route");
     expect(
