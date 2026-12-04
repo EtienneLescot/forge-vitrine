@@ -102,3 +102,36 @@ export async function largeurs(page: Page) {
     ecran: document.documentElement.clientWidth,
   }));
 }
+
+/** Sur la page de paiement du prestataire, le libellé qui annonce le créneau et la fin de la retenue. */
+export const retenuSurLaPageDePaiement = (page: Page, heure: string) =>
+  page.getByText(`créneau retenu jusqu'à ${heure}`);
+
+/** Le prestataire simulé, que le navigateur et les scénarios joignent dans le même runner. */
+export const PRESTATAIRE =
+  process.env.PSP_SIMULE_URL_PUBLIQUE ?? "http://localhost:4010";
+
+/** Une commande du pilotage du prestataire simulé (preview et poste seulement). */
+export async function piloterLePrestataire(
+  request: APIRequestContext,
+  chemin: string,
+  corps: unknown = {},
+) {
+  const r = await request.post(`${PRESTATAIRE}/_simulateur/${chemin}`, {
+    data: corps,
+  });
+  if (!r.ok())
+    throw new Error(
+      `Pilotage du prestataire simulé indisponible (${r.status()}) : PSP_SIMULE_CONTROLES=1 ?`,
+    );
+}
+
+/** La carte saisie sur la page du prestataire : nom et e-mail différents de ceux donnés à l'atelier. */
+export async function payerAvecLaCarte(page: Page, carte: string) {
+  await page.getByLabel("E-mail").fill("c.roux@example.org");
+  await page.getByLabel("Nom du titulaire de la carte").fill("C. Roux");
+  await page.getByLabel("Numéro de carte").fill(carte);
+  await page.getByLabel("Expiration (MM/AA)").fill("12/29");
+  await page.getByLabel("Code de sécurité (CVC)").fill("123");
+  await page.getByRole("button", { name: "Réserver" }).click();
+}
