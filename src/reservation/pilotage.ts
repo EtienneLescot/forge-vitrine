@@ -3,6 +3,8 @@
 // ces points d'entrée n'existent pas (404). Le journal des opérations, lui, ne s'efface jamais.
 import { sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
+import { dernieresAlertes } from "@/paiement/alertes";
+import { verifierMaintenant } from "@/paiement/verification";
 import { horlogePilotable, reglerHorloge } from "./horloge";
 import { limiteDesRetenues } from "./limite-de-debit";
 import { passerMaintenant } from "./tache-de-fond";
@@ -36,9 +38,22 @@ export async function reinitialiser(db: Db): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
-/** `POST /api/pilotage/tache` : la tâche de fond passe tout de suite, comme le passage de la minute. */
-export async function piloterTache(): Promise<Response> {
+/**
+ * `POST /api/pilotage/tache` : la tâche de fond passe tout de suite, comme le passage de la minute ;
+ * `?nom=verification` : la vérification auprès du prestataire, comme celui des 5 minutes.
+ */
+export async function piloterTache(requete?: Request): Promise<Response> {
   if (!horlogePilotable()) return introuvable();
-  const passee = await passerMaintenant();
+  const nom = requete ? new URL(requete.url).searchParams.get("nom") : null;
+  const passee =
+    nom === "verification"
+      ? await verifierMaintenant()
+      : await passerMaintenant();
   return new Response(null, { status: passee ? 204 : 409 });
+}
+
+/** `GET /api/pilotage/alertes` : les dernières alertes, telles que l'opérateur les lit. */
+export async function piloterAlertes(db: Db): Promise<Response> {
+  if (!horlogePilotable()) return introuvable();
+  return Response.json({ alertes: await dernieresAlertes(db) });
 }

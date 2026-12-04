@@ -1,5 +1,5 @@
 import { piloterTache } from "@/reservation/pilotage";
 
-export async function POST() {
-  return piloterTache();
+export async function POST(requete: Request) {
+  return piloterTache(requete);
 }

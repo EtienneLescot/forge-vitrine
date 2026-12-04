@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reservations } from "@/db/schema";
+import { baux, reservations } from "@/db/schema";
 import { baseDeTest } from "@/db/test-db";
 import type { Db } from "@/db/client";
 
@@ -11,10 +11,18 @@ vi.mock("@/reservation/tache-de-fond", async (original) => ({
   ...(await original<typeof import("@/reservation/tache-de-fond")>()),
   passerMaintenant: async () => true,
 }));
-vi.mock("@/paiement/prestataire", () => ({
+vi.mock("@/paiement/verification", async (original) => ({
+  ...(await original<typeof import("@/paiement/verification")>()),
+  verifierMaintenant: async () => true,
+}));
+vi.mock("@/paiement/prestataire", async (original) => ({
+  ...(await original<typeof import("@/paiement/prestataire")>()),
   prestataireDuServeur: () => ({
     siteUrl: "http://localhost",
     prestataire: {
+      authentifier: () => {
+        throw new Error("signature fausse");
+      },
       ouvrir: async () => ({
         id: "cs_test_route",
         url: "http://localhost:4010/pay/cs_test_route",
@@ -38,6 +46,24 @@ describe("les routes du serveur", () => {
     const corps = await reponse.json();
     expect(corps).toMatchObject({ statut: "ok", demonstration: true });
     expect(reponse.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("[exploitation/signaler-une-tache-de-fond-en-retard-sans-faire-tomber-le-site] la vérification en retard ou le prestataire en erreur : la santé répond toujours 200, et le signale", async () => {
+    await db.insert(baux).values({
+      nom: "verification-du-prestataire",
+      titulaire: "instance-a",
+      jusqua: new Date(),
+      dernierPassage: new Date(Date.now() - 60_000),
+      issue: "prestataire en erreur",
+    });
+    const { GET } = await import("./sante/route");
+    const reponse = await GET();
+    expect(reponse.status).toBe(200);
+    expect(await reponse.json()).toMatchObject({
+      statut: "ok",
+      verification: { issue: "prestataire en erreur", enRetard: false },
+      tache: { enRetard: true },
+    });
   });
 
   it("la santé répond 503 quand la base ne répond pas", async () => {
@@ -108,7 +134,10 @@ describe("les routes du serveur", () => {
     );
     expect(retour.headers.get("referrer-policy")).toBe("no-referrer");
     const tache = await import("./pilotage/tache/route");
-    expect((await tache.POST()).status).toBe(204);
+    expect(
+      (await tache.POST(new Request("http://localhost/api/pilotage/tache")))
+        .status,
+    ).toBe(204);
     const remise = await import("./pilotage/reinitialiser/route");
     expect((await remise.POST()).status).toBe(204);
     await horloge.POST(
@@ -119,9 +148,41 @@ describe("les routes du serveur", () => {
     );
   });
 
-  it("hors démonstration, le pilotage de la tâche n'existe pas", async () => {
+  it("hors démonstration, le pilotage de la tâche et des alertes n'existe pas", async () => {
     vi.stubEnv("HORLOGE_PILOTABLE", "");
     const tache = await import("./pilotage/tache/route");
-    expect((await tache.POST()).status).toBe(404);
+    expect(
+      (await tache.POST(new Request("http://localhost/api/pilotage/tache")))
+        .status,
+    ).toBe(404);
+    const alertes = await import("./pilotage/alertes/route");
+    expect((await alertes.GET()).status).toBe(404);
+  });
+
+  it("[exploitation/refuser-un-avis-non-signe-une-fois-en-service] le point d'entrée des avis refuse une requête non signée, sans rien écrire", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { POST } = await import("./paiement/avis/route");
+    const reponse = await POST(
+      new Request("http://localhost/api/paiement/avis", {
+        method: "POST",
+        body: JSON.stringify({ type: "checkout.session.completed" }),
+      }),
+    );
+    expect(reponse.status).toBe(400);
+    expect(await db.select().from(reservations)).toEqual([]);
+  });
+
+  it("en démonstration, le pilotage fait passer la vérification et rend les alertes", async () => {
+    const tache = await import("./pilotage/tache/route");
+    expect(
+      (
+        await tache.POST(
+          new Request("http://localhost/api/pilotage/tache?nom=verification"),
+        )
+      ).status,
+    ).toBe(204);
+    const alertes = await import("./pilotage/alertes/route");
+    const reponse = await alertes.GET();
+    expect(await reponse.json()).toEqual({ alertes: [] });
   });
 });

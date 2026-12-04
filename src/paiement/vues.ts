@@ -1,7 +1,7 @@
 // Ce que la page de confirmation et « Ma réservation » affichent, au seul navigateur de la réservation.
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { reservations } from "@/db/schema";
+import { MOTIFS_DE_REMBOURSEMENT, reservations } from "@/db/schema";
 import { empreinte } from "@/reservation/demande-de-retenue";
 import {
   decrireCreneau,
@@ -100,6 +100,7 @@ export async function vueDeLaConfirmation(
     maintenant,
   );
   if (issue.statut === "trop-tard") return { type: "trop-tard" };
+  if (issue.statut === "sans-effet") return { type: "ailleurs" };
   if (issue.statut !== "confirmee") return { type: "en-attente" };
   const [ligne] = await db
     .select(CHAMPS)
@@ -123,6 +124,26 @@ export async function vueDeLaConfirmation(
   };
 }
 
+/** Ce qu'est devenue une réservation payée qui n'est pas confirmée : le client lit pourquoi. */
+export type ReservationNonConfirmee =
+  | {
+      /** Payée après la fin de sa retenue, sur un créneau repris : l'acompte est rendu d'office. */
+      readonly type: "paiement-tardif";
+      readonly remboursement: "demande" | "effectue" | "echec";
+      readonly prenom: string;
+      readonly creneau: DescriptionDeCreneau;
+      /** « 13 h 22 » */
+      readonly finDeRetenue: string;
+      /** « le 9 mars 2027 à 13 h 24 » */
+      readonly payeLe: string;
+    }
+  | {
+      /** Un remboursement non demandé ou une contestation : l'atelier décide. */
+      readonly type: "en-verification";
+      readonly prenom: string;
+      readonly creneau: DescriptionDeCreneau;
+    };
+
 export type VueDeMaReservation = {
   /** La réservation confirmée à venir, avec son lien d'annulation s'il n'a encore jamais été montré. */
   readonly confirmee: {
@@ -131,7 +152,66 @@ export type VueDeMaReservation = {
   } | null;
   /** L'adresse de la session de paiement encore ouverte de la retenue en cours, pour reprendre le paiement. */
   readonly reprendre: string | null;
+  /** La dernière réservation payée de ce navigateur qui n'est pas confirmée, et pourquoi. */
+  readonly nonConfirmee?: ReservationNonConfirmee | null;
 };
+
+const REMBOURSEMENTS = {
+  remboursement_en_cours: "demande",
+  remboursee: "effectue",
+  remboursement_echec: "echec",
+} as const;
+
+/** La dernière réservation payée de ce navigateur qui n'a pas abouti à une confirmation à venir. */
+async function nonConfirmeeDuNavigateur(
+  db: Db,
+  cookieHache: string,
+  maintenant: Date,
+): Promise<ReservationNonConfirmee | null> {
+  const [l] = await db
+    .select({
+      etat: reservations.etat,
+      motif: reservations.motifRemboursement,
+      prenom: reservations.prenom,
+      creneau: reservations.creneau,
+      retenueJusqua: reservations.retenueJusqua,
+      acomptePayeLe: reservations.acomptePayeLe,
+    })
+    .from(reservations)
+    .where(
+      and(
+        eq(reservations.cookieHache, cookieHache),
+        inArray(reservations.etat, [
+          "remboursement_en_cours",
+          "remboursee",
+          "remboursement_echec",
+          "remboursement_non_demande",
+          "contestee",
+        ]),
+      ),
+    )
+    .orderBy(desc(reservations.acomptePayeLe))
+    .limit(1);
+  if (!l?.prenom) return null;
+  const creneau = decrireCreneau(l.creneau, maintenant);
+  if (
+    l.motif === MOTIFS_DE_REMBOURSEMENT.paiementTardif &&
+    l.etat in REMBOURSEMENTS &&
+    l.acomptePayeLe
+  ) {
+    return {
+      type: "paiement-tardif",
+      remboursement: REMBOURSEMENTS[l.etat as keyof typeof REMBOURSEMENTS],
+      prenom: l.prenom,
+      creneau,
+      finDeRetenue: ecrireHeureDe(l.retenueJusqua),
+      payeLe: ecrireLeJour(l.acomptePayeLe),
+    };
+  }
+  if (l.etat === "remboursement_non_demande" || l.etat === "contestee")
+    return { type: "en-verification", prenom: l.prenom, creneau };
+  return null;
+}
 
 /**
  * « Ma réservation » : relit d'abord chez le prestataire le paiement de la retenue en cours (payé
@@ -166,7 +246,18 @@ export async function vueDeMaReservation(
     .limit(1);
   const affichee = ligne ? afficher(ligne, maintenant) : null;
   const reprendre = enCours?.statut === "ouverte" ? enCours.url : null;
-  if (!affichee) return { confirmee: null, reprendre };
+  if (!affichee) {
+    const nonConfirmee = await nonConfirmeeDuNavigateur(
+      db,
+      cookieHache,
+      maintenant,
+    );
+    return {
+      confirmee: null,
+      reprendre,
+      ...(nonConfirmee && { nonConfirmee }),
+    };
+  }
   const nouveau =
     branche && !affichee.creneau.moinsDe24h
       ? await emettreJetonDAnnulation(db, ligne.id, cookieHache)

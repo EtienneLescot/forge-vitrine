@@ -355,7 +355,7 @@ describe("confirmer au retour du client", () => {
       await payer(session.id);
       expect(
         await confirmerAuRetour(db, prestataire(), session.id, A_13H07),
-      ).toEqual({ statut: "en-attente", reference: retenue.reference });
+      ).toEqual({ statut: "inattendue", reference: retenue.reference });
       expect((await ligneDe(retenue.reference)).etat).toBe("retenue");
     }
     const messages = journal.mock.calls.flat().join("\n");
@@ -427,14 +427,14 @@ describe("confirmer au retour du client", () => {
     await payer(session.id);
     expect(
       await confirmerAuRetour(db, prestataire(), session.id, A_13H07),
-    ).toEqual({ statut: "en-attente", reference: retenue.reference });
+    ).toEqual({ statut: "inattendue", reference: retenue.reference });
     expect((await ligneDe(retenue.reference)).etat).toBe("retenue");
     expect(journal.mock.calls.flat().join("\n")).toMatch(
       /alerte.*ne correspond pas à la réservation/,
     );
   });
 
-  it("payée après la fin de la retenue sur un créneau repris : jamais deux réservations sur un créneau, et la page le dit", async () => {
+  it("[paiement/un-paiement-arrive-apres-la-reprise-du-creneau] payée après la fin de la retenue sur un créneau repris : jamais deux réservations sur un créneau, remboursée d'office, et la page le dit", async () => {
     const journal = vi.spyOn(console, "error").mockImplementation(() => {});
     const { reference, sessionId } = await partirPayer();
     await payer(sessionId);
@@ -469,7 +469,10 @@ describe("confirmer au retour du client", () => {
         A_13H22,
       ),
     ).toEqual({ type: "trop-tard" });
-    expect((await ligneDe(reference)).etat).toBe("expiree");
+    const ligne = await ligneDe(reference);
+    expect(ligne.etat).toBe("remboursement_en_cours");
+    expect(ligne.remboursement).toMatch(/^re_/);
+    expect(instance.simulateur.etat.remboursements.size).toBe(1);
     expect(journal.mock.calls.flat().join("\n")).toMatch(/créneau .* repris/);
   });
 });

@@ -1,5 +1,6 @@
 // Au démarrage du serveur : le garde-fou de branchement du prestataire de paiement, qui refuse de
-// démarrer sur un branchement dangereux (ADR 0003, règle 3), puis la tâche de fond de la réservation.
+// démarrer sur un branchement dangereux (ADR 0003, règle 3), puis les deux tâches de fond : l'entretien
+// des réservations et la vérification auprès du prestataire.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.DATABASE_URL)
     return;
@@ -16,15 +17,15 @@ export async function register() {
     { maintenant },
     { demarrerTacheDeFond },
     { prestataireDuServeur },
+    { demarrerVerification },
   ] = await Promise.all([
     import("./db/client"),
     import("./reservation/horloge"),
     import("./reservation/tache-de-fond"),
     import("./paiement/prestataire"),
+    import("./paiement/verification"),
   ]);
-  demarrerTacheDeFond(
-    getDb,
-    maintenant,
-    () => prestataireDuServeur()?.prestataire ?? null,
-  );
+  const prestataire = () => prestataireDuServeur()?.prestataire ?? null;
+  demarrerTacheDeFond(getDb, maintenant, prestataire);
+  demarrerVerification(getDb, maintenant, prestataire);
 }

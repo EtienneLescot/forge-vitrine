@@ -62,9 +62,17 @@ export default async function Confirmation({
             <p className="intro">
               Il est arrivé après la fin de votre retenue, et le créneau a été
               réservé entre-temps&nbsp;: la réservation n&apos;est pas
-              confirmée. Appelez l&apos;atelier au {TELEPHONE_ATELIER} pour être
-              remboursé ou choisir un autre créneau.
+              confirmée. Votre acompte vous est remboursé automatiquement. Pour
+              toute question, appelez l&apos;atelier au {TELEPHONE_ATELIER}.
             </p>
+            <div className="boutons">
+              <a
+                className="bouton bouton-contour-vert"
+                href="/reserver/ma-reservation"
+              >
+                Ma réservation
+              </a>
+            </div>
           </section>
         </div>
       </Coquille>

@@ -15,14 +15,19 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { reservations } from "@/db/schema";
+import { MOTIFS_DE_REMBOURSEMENT, reservations } from "@/db/schema";
 import { decrireCreneau } from "@/reservation/description";
 import { ecrireHeureDe } from "@/reservation/temps";
+import { alerter } from "./alertes";
 import type {
   Prestataire,
   ParametresDeSession,
   SessionLue,
 } from "./prestataire";
+import {
+  demanderRemboursement,
+  rattraperUnRemboursementVuAvant,
+} from "./remboursement";
 
 /** L'acompte, fixé par le serveur, jamais lu depuis le navigateur (M4). */
 export const ACOMPTE_CENTIMES = 2000;
@@ -161,8 +166,12 @@ export async function ouvrirSessionDePaiement(
 export type IssueDeConfirmation =
   | { readonly statut: "confirmee"; readonly reference: string }
   | { readonly statut: "en-attente"; readonly reference: string }
-  /** Payée après la fin de la retenue, sur un créneau repris : jamais confirmée. */
+  /** Payée après la fin de la retenue, sur un créneau repris : jamais confirmée, remboursée d'office. */
   | { readonly statut: "trop-tard"; readonly reference: string }
+  /** Payée mais d'un autre montant, d'une autre devise ou pour une autre réservation : alerte. */
+  | { readonly statut: "inattendue"; readonly reference: string }
+  /** La réservation a déjà avancé plus loin (remboursée, contestée…) : rien ne la fait revenir. */
+  | { readonly statut: "sans-effet"; readonly reference: string }
   | { readonly statut: "inconnue" };
 
 type Reservation = { id: string; etat: string };
@@ -189,11 +198,86 @@ const estUnConflitDUnicite = (erreur: unknown) => {
 };
 
 /**
+ * Payée après la fin de la retenue, sur un créneau repris : la réservation passe à « remboursement en
+ * cours », motif « paiement tardif », par une mise à jour conditionnelle qu'une seule voie gagne ; puis
+ * le remboursement intégral est demandé, avec la clé de la réservation. Le prestataire injoignable, la
+ * vérification le relancera.
+ */
+async function rembourserLePaiementTardif(
+  db: Db,
+  prestataire: Prestataire,
+  reference: string,
+  session: SessionLue,
+  maintenant: Date,
+): Promise<IssueDeConfirmation> {
+  await db
+    .update(reservations)
+    .set({
+      etat: "remboursement_en_cours",
+      etatDepuis: maintenant,
+      paiement: session.paiement,
+      acompteCentimes: session.montant,
+      acompteDevise: session.devise,
+      acomptePayeLe: maintenant,
+      sessionFermeeLe: maintenant,
+      motifRemboursement: MOTIFS_DE_REMBOURSEMENT.paiementTardif,
+    })
+    .where(
+      and(
+        eq(reservations.id, reference),
+        eq(reservations.sessionPaiement, session.id),
+        eq(reservations.etat, "expiree"),
+      ),
+    );
+  console.error(
+    `Paiement : la session ${session.id} est payée mais le créneau de la réservation ${reference} a été repris ; remboursement automatique.`,
+  );
+  try {
+    await demanderRemboursement(db, prestataire, reference, maintenant);
+  } catch {
+    console.error(
+      `Paiement : le remboursement de la réservation ${reference} n'a pas pu être demandé ; la vérification le relancera.`,
+    );
+  }
+  return { statut: "trop-tard", reference };
+}
+
+/** Après une mise à jour sans effet : ce que la réservation est devenue, par une autre voie. */
+async function etatApres(
+  db: Db,
+  prestataire: Prestataire,
+  reference: string,
+  maintenant: Date,
+): Promise<IssueDeConfirmation> {
+  const [actuelle] = await db
+    .select({
+      etat: reservations.etat,
+      motif: reservations.motifRemboursement,
+      remboursement: reservations.remboursement,
+    })
+    .from(reservations)
+    .where(eq(reservations.id, reference));
+  if (!actuelle || ["retenue", "expiree"].includes(actuelle.etat))
+    return { statut: "en-attente", reference };
+  if (actuelle.etat === "confirmee") return { statut: "confirmee", reference };
+  if (actuelle.motif !== MOTIFS_DE_REMBOURSEMENT.paiementTardif)
+    return { statut: "sans-effet", reference };
+  if (actuelle.etat === "remboursement_en_cours" && !actuelle.remboursement) {
+    await demanderRemboursement(db, prestataire, reference, maintenant).catch(
+      () => undefined,
+    );
+  }
+  return { statut: "trop-tard", reference };
+}
+
+/**
  * Confirme la réservation si la session relue chez le prestataire est payée comme il faut. Une seule
- * mise à jour conditionnelle : rejouée, même en même temps, elle ne confirme qu'une fois.
+ * mise à jour conditionnelle : rejouée, même en même temps, elle ne confirme qu'une fois. C'est la
+ * confirmation commune au retour du client, aux avis, à la vérification et à la tâche de fond.
  */
 async function confirmerSiPayee(
   db: Db,
+  prestataire: Prestataire,
   reservation: Reservation,
   session: SessionLue,
   maintenant: Date,
@@ -206,7 +290,14 @@ async function confirmerSiPayee(
     console.error(
       `Paiement : alerte, la session ${session.id} est payée mais ne correspond pas à la réservation ${reference} (montant, devise ou référence) ; rien n'est confirmé.`,
     );
-    return { statut: "en-attente", reference };
+    await alerter(db, {
+      type: "montant-inattendu",
+      cle: session.id,
+      instant: maintenant,
+      reservation: reference,
+      references: [session.id, ...(session.paiement ? [session.paiement] : [])],
+    });
+    return { statut: "inattendue", reference };
   }
   let confirmees: { id: string }[];
   try {
@@ -231,20 +322,47 @@ async function confirmerSiPayee(
       .returning({ id: reservations.id });
   } catch (erreur) {
     if (!estUnConflitDUnicite(erreur)) throw erreur;
-    // Payée après la fin de la retenue, sur un créneau repris : le remboursement vient avec #16.
-    console.error(
-      `Paiement : alerte, la session ${session.id} est payée mais le créneau de la réservation ${reference} a été repris ; remboursement à faire.`,
+    return rembourserLePaiementTardif(
+      db,
+      prestataire,
+      reference,
+      session,
+      maintenant,
     );
-    return { statut: "trop-tard", reference };
   }
-  if (confirmees.length === 1) return { statut: "confirmee", reference };
-  const [actuelle] = await db
-    .select({ etat: reservations.etat })
+  const issue =
+    confirmees.length === 1
+      ? ({ statut: "confirmee", reference } as const)
+      : await etatApres(db, prestataire, reference, maintenant);
+  if (issue.statut === "confirmee") {
+    await rattraperUnRemboursementVuAvant(
+      db,
+      prestataire,
+      session.paiement,
+      maintenant,
+    );
+  }
+  return issue;
+}
+
+/**
+ * Relit la session d'une réservation chez le prestataire, puis la confirme si elle est payée comme il
+ * faut : le chemin des avis et de la vérification. Retrouvée par la session enregistrée au départ,
+ * jamais par le contenu de l'avis.
+ */
+export async function confirmerParLaSession(
+  db: Db,
+  prestataire: Prestataire,
+  sessionId: string,
+  maintenant: Date,
+): Promise<IssueDeConfirmation> {
+  const [reservation] = await db
+    .select({ id: reservations.id, etat: reservations.etat })
     .from(reservations)
-    .where(eq(reservations.id, reference));
-  return actuelle?.etat === "confirmee"
-    ? { statut: "confirmee", reference }
-    : { statut: "en-attente", reference };
+    .where(eq(reservations.sessionPaiement, sessionId));
+  if (!reservation) return { statut: "inconnue" };
+  const session = await prestataire.lire(sessionId);
+  return confirmerSiPayee(db, prestataire, reservation, session, maintenant);
 }
 
 /**
@@ -273,7 +391,7 @@ export async function confirmerAuRetour(
   } catch {
     return { statut: "en-attente", reference: reservation.id };
   }
-  return confirmerSiPayee(db, reservation, session, maintenant);
+  return confirmerSiPayee(db, prestataire, reservation, session, maintenant);
 }
 
 export type IssueDeFermeture =
@@ -299,7 +417,13 @@ export async function fermerSession(
     return "injoignable";
   }
   if (session.statut === "complete") {
-    const issue = await confirmerSiPayee(db, reservation, session, maintenant);
+    const issue = await confirmerSiPayee(
+      db,
+      prestataire,
+      reservation,
+      session,
+      maintenant,
+    );
     if (issue.statut === "confirmee") return "confirmee";
   }
   await db
@@ -399,7 +523,13 @@ export async function paiementEnCoursDuNavigateur(
     return null;
   }
   if (session.statut === "complete") {
-    const issue = await confirmerSiPayee(db, r, session, maintenant);
+    const issue = await confirmerSiPayee(
+      db,
+      prestataire,
+      r,
+      session,
+      maintenant,
+    );
     return issue.statut === "confirmee" ? { statut: "confirmee" } : null;
   }
   return session.statut === "open" && session.url

@@ -17,17 +17,20 @@
     "chemins": ["src"]
   },
   "conteneur": {
-    "secrets": ["DATABASE_URL", "PAIEMENT_CLE_API"],
+    "secrets": ["DATABASE_URL", "PAIEMENT_CLE_API", "PAIEMENT_SECRET_AVIS"],
     "variables": ["SITE_URL", "PAIEMENT_API_URL"],
     "simulation": {
       "services": ["node outils/psp-simule/serveur.mjs"],
       "attendre": ["http://localhost:4010/sante"],
       "env": {
         "PAIEMENT_CLE_API": "cle-simulee-demonstration",
+        "PAIEMENT_SECRET_AVIS": "secret-avis-demonstration",
         "PAIEMENT_API_URL": "http://localhost:4010",
         "SITE_URL": "http://localhost:3000",
         "PSP_SIMULE_PORT": "4010",
-        "PSP_SIMULE_URL_PUBLIQUE": "http://localhost:4010"
+        "PSP_SIMULE_URL_PUBLIQUE": "http://localhost:4010",
+        "PSP_WEBHOOK_URL": "http://localhost:3000/api/paiement/avis",
+        "PSP_SECRET_WEBHOOK": "secret-avis-demonstration"
       }
     }
   },
@@ -37,11 +40,14 @@
     "env": {
       "HORLOGE_PILOTABLE": "oui",
       "PAIEMENT_CLE_API": "cle-simulee-demonstration",
+      "PAIEMENT_SECRET_AVIS": "secret-avis-demonstration",
       "PAIEMENT_API_URL": "http://localhost:4010",
       "SITE_URL": "http://localhost:3000",
       "PSP_SIMULE_PORT": "4010",
       "PSP_SIMULE_URL_PUBLIQUE": "http://localhost:4010",
-      "PSP_SIMULE_CONTROLES": "1"
+      "PSP_SIMULE_CONTROLES": "1",
+      "PSP_WEBHOOK_URL": "http://localhost:3000/api/paiement/avis",
+      "PSP_SECRET_WEBHOOK": "secret-avis-demonstration"
     }
   },
   "cheminsSensibles": [
@@ -67,7 +73,7 @@
     },
     {
       "motif": "src/app/api/**",
-      "raison": "Points d'entrée du serveur : retenue, santé, pilotage de la démonstration"
+      "raison": "Points d'entrée du serveur : retenue, avis du prestataire, santé, pilotage de la démonstration"
     },
     {
       "motif": "src/db/**",

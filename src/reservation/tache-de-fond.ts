@@ -14,16 +14,21 @@ export const TACHE = "entretien-des-reservations";
 export const PERIODE_MS = 60_000;
 const DUREE_DU_BAIL_MS = 3 * PERIODE_MS;
 
-/** Prend ou renouvelle le bail ; vrai si cette instance le tient. Les baux suivent l'horloge réelle. */
+/**
+ * Prend ou renouvelle le bail d'une tâche ; vrai si cette instance le tient. Les baux suivent
+ * l'horloge réelle ; un bail que son titulaire ne renouvelle plus se reprend à son échéance.
+ */
 export async function prendreBail(
   db: Db,
   titulaire: string,
   reel: Date,
+  nom: string = TACHE,
+  dureeMs: number = DUREE_DU_BAIL_MS,
 ): Promise<boolean> {
-  const jusqua = new Date(reel.getTime() + DUREE_DU_BAIL_MS);
+  const jusqua = new Date(reel.getTime() + dureeMs);
   const tenus = await db
     .insert(baux)
-    .values({ nom: TACHE, titulaire, jusqua })
+    .values({ nom, titulaire, jusqua })
     .onConflictDoUpdate({
       target: baux.nom,
       set: { titulaire, jusqua },

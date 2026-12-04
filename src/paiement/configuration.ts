@@ -15,6 +15,8 @@ export type ConfigurationDuPaiement = {
   } | null;
   /** L'adresse publique du site, sans barre finale : la seule source des adresses de retour (M9). */
   readonly siteUrl: string;
+  /** Le secret de signature des avis ; null sans avis (poste sans paiement complet). */
+  readonly secretAvis: string | null;
 };
 
 /** Un branchement refusé : le serveur ne démarre pas. */
@@ -112,16 +114,24 @@ export function lireConfigurationDuPaiement(
           }
         : null,
     siteUrl: site.origin,
+    secretAvis: env.PAIEMENT_SECRET_AVIS?.trim() || null,
   };
 }
 
 /**
- * Le garde-fou du démarrage. En production, la configuration est exigée et vérifiée. Ailleurs, sans
- * clé, le serveur démarre sans paiement en ligne ; avec une clé, elle est vérifiée de même.
+ * Le garde-fou du démarrage. En production, la configuration est exigée et vérifiée, secret des avis
+ * compris. Ailleurs, sans clé, le serveur démarre sans paiement en ligne ; avec une clé, elle est
+ * vérifiée de même. Aucun message ne contient la clé ni le secret.
  */
 export function verifierBranchementAuDemarrage(
   env: Variables = process.env,
 ): void {
-  if (env.NODE_ENV !== "production" && !env.PAIEMENT_CLE_API?.trim()) return;
-  lireConfigurationDuPaiement(env);
+  const production = env.NODE_ENV === "production";
+  if (!production && !env.PAIEMENT_CLE_API?.trim()) return;
+  const config = lireConfigurationDuPaiement(env);
+  if (production && !config.secretAvis) {
+    throw new BranchementRefuse(
+      "PAIEMENT_SECRET_AVIS n'est pas défini : les avis du prestataire ne pourraient pas être authentifiés.",
+    );
+  }
 }
