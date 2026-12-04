@@ -14,6 +14,7 @@ import {
 import { LimiteDeDebit } from "./limite-de-debit";
 
 const SITE = "https://atelier.example";
+const PAGE_DE_PAIEMENT = "https://paiement.example/pay/cs_test_1";
 const JEUDI = "2027-03-11T13:30:00.000Z";
 const CORPS = {
   creneau: JEUDI,
@@ -49,6 +50,7 @@ describe("le point d'entrée de la retenue", () => {
       maintenant: new Date("2027-03-09T13:07:00+01:00"),
       limite: new LimiteDeDebit(30, 900_000),
       proxysDeConfiance: 1,
+      partirPayer: async () => ({ statut: "ouverte", url: PAGE_DE_PAIEMENT }),
     };
   });
 
@@ -58,6 +60,7 @@ describe("le point d'entrée de la retenue", () => {
     expect(await reponse.json()).toEqual({
       statut: "retenue",
       jusqua: "2027-03-09T12:22:00.000Z",
+      paiement: PAGE_DE_PAIEMENT,
     });
     const cookie = reponse.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(

@@ -6,6 +6,17 @@ import type { Db } from "@/db/client";
 let db: Db;
 vi.mock("@/db/client", () => ({ getDb: () => db }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("@/paiement/prestataire", () => ({
+  prestataireDuServeur: () => ({
+    siteUrl: "http://localhost",
+    prestataire: {
+      ouvrir: async () => ({
+        id: "cs_test_route",
+        url: "http://localhost:4010/pay/cs_test_route",
+      }),
+    },
+  }),
+}));
 
 describe("les routes du serveur", () => {
   beforeEach(async () => {
@@ -62,6 +73,7 @@ describe("les routes du serveur", () => {
     expect(await reponse.json()).toEqual({
       statut: "retenue",
       jusqua: "2027-03-09T12:22:00.000Z",
+      paiement: "http://localhost:4010/pay/cs_test_route",
     });
     const remise = await import("./pilotage/reinitialiser/route");
     expect((await remise.POST()).status).toBe(204);

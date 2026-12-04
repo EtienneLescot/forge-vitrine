@@ -190,7 +190,7 @@ describe("limiter les retenues d'une même personne", () => {
   });
 
   it("compte les réservations confirmées à venir : trois au plus, retenues comprises", async () => {
-    for (const creneau of creneaux.slice(0, 2)) {
+    for (const [i, creneau] of creneaux.slice(0, 2).entries()) {
       await db.insert(reservations).values({
         creneau,
         etat: "confirmee",
@@ -200,6 +200,11 @@ describe("limiter les retenues d'une même personne", () => {
         conditionsVersion: "2026-12-04",
         conditionsAccepteesLe: A_13H07,
         creeLe: A_13H07,
+        sessionPaiement: `cs_test_${i}`,
+        paiement: `pi_test_${i}`,
+        acompteCentimes: 2000,
+        acompteDevise: "eur",
+        acomptePayeLe: A_13H07,
       });
     }
     expect((await retenir(db, demande(creneaux[2]), A_13H07)).statut).toBe(
@@ -413,6 +418,7 @@ describe("les retenues vues par le navigateur qui les a faites", () => {
         creneau: JEUDI,
         jusqua: t("2027-03-09T13:22:00+01:00"),
         enCours: true,
+        confirmee: false,
       },
     ]);
     expect(

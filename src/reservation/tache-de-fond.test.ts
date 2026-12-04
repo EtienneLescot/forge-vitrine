@@ -47,12 +47,13 @@ describe("la tache de fond", () => {
       }),
     ).toEqual({
       tenu: true,
+      sessions: 0,
       expirees: 1,
       effacees: 0,
     });
     const lendemain = t("2027-03-10T13:22:00+01:00");
     expect(await passer(db, "instance-a", { metier: lendemain, reel })).toEqual(
-      { tenu: true, expirees: 0, effacees: 1 },
+      { tenu: true, sessions: 0, expirees: 0, effacees: 1 },
     );
     const [ligne] = await db.select().from(reservations);
     expect([ligne.etat, ligne.prenom, ligne.email]).toEqual([

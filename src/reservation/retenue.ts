@@ -249,6 +249,7 @@ export type RetenueDuNavigateur = {
   readonly creneau: Date;
   readonly jusqua: Date;
   readonly enCours: boolean;
+  readonly confirmee: boolean;
 };
 
 /**
@@ -280,6 +281,7 @@ export async function retenuesDuNavigateur(
             jusqua: l.jusqua,
             enCours:
               l.etat === "retenue" && l.jusqua.getTime() > maintenant.getTime(),
+            confirmee: l.etat === "confirmee",
           },
         ]
       : [],

@@ -113,6 +113,7 @@ export type RetenueAffichee = {
   creneau: DescriptionDeCreneau;
   jusqua: string;
   enCours: boolean;
+  confirmee: boolean;
 };
 
 export type VueDeLaRetenue = RetenueAffichee & {
@@ -133,6 +134,7 @@ export async function vueDeLaRetenue(
     creneau: decrireCreneau(r.creneau, maintenant),
     jusqua: ecrireHeureDe(r.jusqua),
     enCours: r.enCours,
+    confirmee: r.confirmee,
   }));
   return derniere ? { ...derniere, autres } : null;
 }

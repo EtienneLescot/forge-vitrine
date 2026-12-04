@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { horlogePilotable, reglerHorloge } from "./horloge";
 import { limiteDesRetenues } from "./limite-de-debit";
+import { passerMaintenant } from "./tache-de-fond";
 
 const introuvable = () => new Response(null, { status: 404 });
 
@@ -33,4 +34,11 @@ export async function reinitialiser(db: Db): Promise<Response> {
   await db.execute(sql`delete from reservations`);
   limiteDesRetenues().reinitialiser();
   return new Response(null, { status: 204 });
+}
+
+/** `POST /api/pilotage/tache` : la tâche de fond passe tout de suite, comme le passage de la minute. */
+export async function piloterTache(): Promise<Response> {
+  if (!horlogePilotable()) return introuvable();
+  const passee = await passerMaintenant();
+  return new Response(null, { status: passee ? 204 : 409 });
 }
