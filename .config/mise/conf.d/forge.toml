@@ -1,4 +1,4 @@
-# Les outils du socle de forge-kit (v0.7.0), aux mêmes versions sur le poste et en CI.
+# Les outils du socle de forge-kit (v0.7.2), aux mêmes versions sur le poste et en CI.
 # Fichier géré : ne pas le modifier, `npx forge sync` le regénère à chaque montée de version.
 # Le projet déclare ses propres outils, dont sa version de Node, dans son mise.toml.
 [tools]
