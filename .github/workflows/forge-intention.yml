@@ -9,9 +9,9 @@ permissions: {}
 
 jobs:
   dor:
-    uses: EtienneLescot/forge-kit/.github/workflows/intention.yml@v0.4.0
+    uses: EtienneLescot/forge-kit/.github/workflows/intention.yml@v0.4.1
     with:
-      kit-ref: v0.4.0
+      kit-ref: v0.4.1
     permissions:
       contents: read
       issues: write
