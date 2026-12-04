@@ -66,7 +66,10 @@ Une échelle unique, `space.1` à `space.9` : 4, 8, 12, 16, 24, 32, 48, 64 et 96
 
 - **Bouton principal** (« Appeler ») : fond `accent`, texte `sur-accent`, graisse `forte`, forme pilule. Un seul par écran visible.
 - **Bouton secondaire** (« Venir à l'atelier ») : contour de 2 px en `primaire` sur fond clair, ou en `sur-primaire` sur fond vert.
+- **Bouton plein vert** (« Appeler » dans l'en-tête, « Appeler l'atelier ») : fond `primaire`, texte `sur-primaire`, forme pilule. Il laisse le jaune au bouton principal de l'écran.
+- **Infos pratiques** : sous l'accroche, un bloc `surface` à rayon `grand` et ombre `relief`, à cheval sur le fond vert, avec horaires, adresse et téléphone ; chaque information a son icône dans une pastille `accent-clair`.
 - **Carte de prestation** : fond `surface`, contour `bordure`, rayon `moyen`, ombre `carte`. Le nom en `titre-3`, une phrase en `texte-discret`, le prix en `famille.titre`, couleur `primaire`.
 - **Tableau des horaires** : une ligne par jour, du lundi au dimanche ; les jours fermés en `texte-discret`.
+- **Encadré « Bon à savoir »** : fond `accent-clair`, rayon `moyen`, texte `texte`.
 - **Téléphone** : toujours un lien d'appel, écrit en entier (03 53 01 42 17).
 - **Focus clavier** : contour de 3 px en `primaire` sur fond clair, en `accent` sur fond vert, décalé de 2 px.
