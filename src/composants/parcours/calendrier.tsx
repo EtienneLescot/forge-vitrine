@@ -133,11 +133,6 @@ export function Calendrier({
                               {majuscule(date)} à{" "}
                             </span>
                             {heure}
-                            {estChoisi && (
-                              <span className="visuellement-cache">
-                                , votre choix
-                              </span>
-                            )}
                           </Link>
                         </li>
                       );

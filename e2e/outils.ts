@@ -27,7 +27,7 @@ export const HUGO: Client = {
 /** Un client différent à chaque numéro. */
 export const client = (n: number): Client => ({
   prenom: "Client",
-  nom: `Numéro ${n}`,
+  nom: `Visiteur ${String.fromCodePoint(65 + (n % 26))}`,
   email: `client${n}@example.com`,
   telephone: `06 12 00 ${String(Math.floor(n / 100)).padStart(2, "0")} ${String(n % 100).padStart(2, "0")}`,
 });
