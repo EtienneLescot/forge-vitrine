@@ -5,6 +5,7 @@ coverage
 test-results
 playwright-report
 preuves
+drizzle/meta
 package-lock.json
 .claude
 .agents

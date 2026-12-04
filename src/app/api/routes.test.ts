@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { baseDeTest } from "@/db/test-db";
+import type { Db } from "@/db/client";
+
+// Les routes ne font que brancher les modules testés à la base et à l'horloge du serveur.
+let db: Db;
+vi.mock("@/db/client", () => ({ getDb: () => db }));
+vi.mock("next/server", () => ({ connection: async () => {} }));
+
+describe("les routes du serveur", () => {
+  beforeEach(async () => {
+    db = await baseDeTest();
+    vi.stubEnv("HORLOGE_PILOTABLE", "oui");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("[exploitation/verifier-que-l-application-joint-sa-base] la santé répond « ok » quand la base répond, sans donnée personnelle", async () => {
+    const { GET } = await import("./sante/route");
+    const reponse = await GET();
+    expect(reponse.status).toBe(200);
+    const corps = await reponse.json();
+    expect(corps).toMatchObject({ statut: "ok", demonstration: true });
+    expect(reponse.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("la santé répond 503 quand la base ne répond pas", async () => {
+    db = {
+      execute: () => Promise.reject(new Error("coupée")),
+    } as unknown as Db;
+    const { GET } = await import("./sante/route");
+    expect((await GET()).status).toBe(503);
+  });
+
+  it("branche la retenue, l'horloge et la remise à zéro", async () => {
+    const horloge = await import("./pilotage/horloge/route");
+    await horloge.POST(
+      new Request("http://localhost/api/pilotage/horloge", {
+        method: "POST",
+        body: JSON.stringify({ instant: "2027-03-09T13:07:00+01:00" }),
+      }),
+    );
+    const { POST } = await import("./retenues/route");
+    const reponse = await POST(
+      new Request("http://localhost/api/retenues", {
+        method: "POST",
+        headers: {
+          origin: "http://localhost",
+          host: "localhost",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          creneau: "2027-03-11T13:30:00.000Z",
+          prenom: "Camille",
+          nom: "Roux",
+          email: "camille.roux@example.com",
+          telephone: "06 39 98 12 34",
+          conditions: true,
+          conditionsVersion: "2026-12-04",
+        }),
+      }),
+    );
+    expect(await reponse.json()).toEqual({
+      statut: "retenue",
+      jusqua: "2027-03-09T12:22:00.000Z",
+    });
+    const remise = await import("./pilotage/reinitialiser/route");
+    expect((await remise.POST()).status).toBe(204);
+    await horloge.POST(
+      new Request("http://localhost/api/pilotage/horloge", {
+        method: "POST",
+        body: JSON.stringify({ instant: null }),
+      }),
+    );
+  });
+});

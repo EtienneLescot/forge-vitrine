@@ -1,0 +1,351 @@
+{
+  "id": "c2b1f361-3034-460e-94c6-1ecc7825bc75",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.baux": {
+      "name": "baux",
+      "schema": "",
+      "columns": {
+        "nom": {
+          "name": "nom",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "titulaire": {
+          "name": "titulaire",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jusqua": {
+          "name": "jusqua",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dernier_passage": {
+          "name": "dernier_passage",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue": {
+          "name": "issue",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.journal_operations": {
+      "name": "journal_operations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "journal_operations_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "montant": {
+          "name": "montant",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "devise": {
+          "name": "devise",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "instant": {
+          "name": "instant",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reservation": {
+          "name": "reservation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "references_prestataire": {
+          "name": "references_prestataire",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "motif": {
+          "name": "motif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "journal_par_reservation": {
+          "name": "journal_par_reservation",
+          "columns": [
+            {
+              "expression": "reservation",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "montant_et_devise": {
+          "name": "montant_et_devise",
+          "value": "(\"journal_operations\".\"montant\" is null) = (\"journal_operations\".\"devise\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reservations": {
+      "name": "reservations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "creneau": {
+          "name": "creneau",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "etat": {
+          "name": "etat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "etat_depuis": {
+          "name": "etat_depuis",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "retenue_jusqua": {
+          "name": "retenue_jusqua",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prenom": {
+          "name": "prenom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nom": {
+          "name": "nom",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "telephone": {
+          "name": "telephone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cookie_hache": {
+          "name": "cookie_hache",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conditions_version": {
+          "name": "conditions_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conditions_acceptees_le": {
+          "name": "conditions_acceptees_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accord_moins_de_24h": {
+          "name": "accord_moins_de_24h",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cree_le": {
+          "name": "cree_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coordonnees_effacees_le": {
+          "name": "coordonnees_effacees_le",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "reservations_un_creneau_actif": {
+          "name": "reservations_un_creneau_actif",
+          "columns": [
+            {
+              "expression": "creneau",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "etat in ('retenue', 'confirmee')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reservations_retenues_par_echeance": {
+          "name": "reservations_retenues_par_echeance",
+          "columns": [
+            {
+              "expression": "retenue_jusqua",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "etat = 'retenue'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reservations_par_cookie": {
+          "name": "reservations_par_cookie",
+          "columns": [
+            {
+              "expression": "cookie_hache",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reservations_par_email": {
+          "name": "reservations_par_email",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reservations_par_telephone": {
+          "name": "reservations_par_telephone",
+          "columns": [
+            {
+              "expression": "telephone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "etat_connu": {
+          "name": "etat_connu",
+          "value": "\"reservations\".\"etat\" in ('retenue', 'confirmee', 'expiree')"
+        },
+        "coordonnees_toutes_ou_effacees": {
+          "name": "coordonnees_toutes_ou_effacees",
+          "value": "(\"reservations\".\"prenom\" is not null and \"reservations\".\"nom\" is not null and \"reservations\".\"email\" is not null and \"reservations\".\"telephone\" is not null and \"reservations\".\"coordonnees_effacees_le\" is null)\n        or (\"reservations\".\"prenom\" is null and \"reservations\".\"nom\" is null and \"reservations\".\"email\" is null and \"reservations\".\"telephone\" is null and \"reservations\".\"coordonnees_effacees_le\" is not null)"
+        },
+        "retenue_coherente": {
+          "name": "retenue_coherente",
+          "value": "\"reservations\".\"retenue_jusqua\" > \"reservations\".\"cree_le\""
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

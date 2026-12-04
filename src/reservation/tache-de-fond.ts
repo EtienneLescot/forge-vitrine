@@ -1,0 +1,74 @@
+// La tâche de fond de la réservation, chaque minute et au démarrage : passer les retenues échues à
+// l'état expiré, puis effacer les coordonnées des retenues jamais payées 24 h après leur expiration.
+// Une seule instance à la fois, par un bail en base qui expire de lui-même si l'instance se fige.
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { baux } from "@/db/schema";
+import { effacerCoordonneesEchues, expirerRetenuesEchues } from "./retenue";
+
+export const TACHE = "entretien-des-reservations";
+export const PERIODE_MS = 60_000;
+const DUREE_DU_BAIL_MS = 3 * PERIODE_MS;
+
+/** Prend ou renouvelle le bail ; vrai si cette instance le tient. Les baux suivent l'horloge réelle. */
+export async function prendreBail(
+  db: Db,
+  titulaire: string,
+  reel: Date,
+): Promise<boolean> {
+  const jusqua = new Date(reel.getTime() + DUREE_DU_BAIL_MS);
+  const tenus = await db
+    .insert(baux)
+    .values({ nom: TACHE, titulaire, jusqua })
+    .onConflictDoUpdate({
+      target: baux.nom,
+      set: { titulaire, jusqua },
+      setWhere: sql`${baux.jusqua} <= ${reel.toISOString()} or ${baux.titulaire} = ${titulaire}`,
+    })
+    .returning({ titulaire: baux.titulaire });
+  return tenus.length === 1;
+}
+
+export type Passage =
+  { tenu: false } | { tenu: true; expirees: number; effacees: number };
+
+/** Un passage de la tâche. `metier` : l'horloge des règles ; `reel` : l'horloge des baux et de la supervision. */
+export async function passer(
+  db: Db,
+  titulaire: string,
+  horloges: { metier: Date; reel: Date },
+): Promise<Passage> {
+  if (!(await prendreBail(db, titulaire, horloges.reel)))
+    return { tenu: false };
+  const noter = (issue: string) =>
+    db
+      .update(baux)
+      .set({ dernierPassage: horloges.reel, issue })
+      .where(eq(baux.nom, TACHE));
+  try {
+    const expirees = await expirerRetenuesEchues(db, horloges.metier);
+    const effacees = await effacerCoordonneesEchues(db, horloges.metier);
+    await noter("ok");
+    return { tenu: true, expirees, effacees };
+  } catch (erreur) {
+    await noter("erreur");
+    throw erreur;
+  }
+}
+
+/** Démarre la tâche dans le processus de l'application ; une erreur est journalisée, sans détail. */
+export function demarrerTacheDeFond(
+  db: () => Db,
+  horloge: () => Date,
+): ReturnType<typeof setInterval> {
+  const titulaire = randomUUID();
+  const tourner = () =>
+    passer(db(), titulaire, { metier: horloge(), reel: new Date() }).catch(() =>
+      console.error(`Tâche de fond « ${TACHE} » : le passage a échoué.`),
+    );
+  void tourner();
+  const minuterie = setInterval(tourner, PERIODE_MS);
+  minuterie.unref();
+  return minuterie;
+}
