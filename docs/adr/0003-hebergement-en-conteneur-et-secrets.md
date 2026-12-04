@@ -55,7 +55,7 @@ Un environnement d'exécution de conteneurs sur le poste de l'opérateur, pilot�
 
 Les règles :
 
-1. **La source des secrets est l'environnement GitHub `production`.** Un job n'y accède qu'après les règles de protection, dont l'approbation d'un relecteur, et seuls les jobs qui déclarent l'environnement les reçoivent [A]. Au déploiement, ils sont passés au conteneur comme variables d'environnement : ils n'existent nulle part ailleurs.
+1. **La source des secrets est l'environnement GitHub `production`.** Un job n'y accède qu'après les règles de protection, dont l'approbation d'un relecteur, et seuls les jobs qui déclarent l'environnement les reçoivent [A]. Au déploiement, ils sont passés au conteneur comme variables d'environnement. En dehors de l'environnement GitHub, ils n'existent que dans l'exécution du conteneur, que les accès de l'hébergeur permettent de lire : d'où la protection de ces accès, ci-dessus.
 2. **Jamais ailleurs** : ni dans le dépôt (le contrôle `secrets` du socle, gitleaks, bloque la PR), ni dans l'image, ni dans les journaux, ni dans les previews. Une PR venant d'un fork ne reçoit aucun secret [C], et les previews n'en ont pas besoin : elles parlent au simulateur avec des valeurs de démonstration, déclarées dans `preview.env`.
 3. **Le garde-fou de branchement joue dans les deux sens.** En production, l'application refuse de démarrer si un secret manque, si `PAIEMENT_API_URL` n'est ni vide ni l'adresse HTTPS de Stripe, ou si une valeur de démonstration est présente. Hors production, elle refuse une clé de production de Stripe, reconnaissable à son préfixe, face à tout autre hôte que Stripe. Les valeurs de démonstration ne ressemblent pas à de vraies clés.
 4. **La clé de Stripe est une clé limitée** aux sessions Checkout, aux remboursements et à la lecture des événements [10]. Elle ne permet ni de créer des clés ni de changer le compte de versement. Une clé volée permettrait encore de lire les sessions, donc les coordonnées que Stripe renvoie [41], et de rembourser des acomptes vers les cartes d'origine : la réconciliation signale tout remboursement que l'application n'a pas demandé (ADR 0001), et les refus `401` et `403` du prestataire déclenchent une alerte.
@@ -71,22 +71,28 @@ Les règles :
 
 - **Restauration à un instant précis**, avec une perte de quelques minutes au plus : c'est un critère du choix de l'hébergeur. Une sauvegarde quotidienne seule ferait perdre jusqu'à 24 h de réservations et de lignes de journal.
 - **Sauvegardes gardées 30 jours**, puis détruites : la purge des données personnelles (modèle de menaces, D2) s'y applique quand elles expirent.
-- **Après une restauration**, une procédure écrite : relire chez le prestataire les événements depuis l'instant de la sauvegarde [43], signaler les paiements sans réservation et les remboursements inconnus, prévenir l'atelier. L'essai de restauration, avant la mise en service réelle, exerce cette procédure contre le simulateur.
+- **Après une restauration**, une procédure écrite : fermer la réservation en ligne, pour qu'un créneau payé pendant la période perdue ne soit pas revendu ; relire chez le prestataire les événements depuis l'instant de la sauvegarde [43] ; signaler les paiements sans réservation et les remboursements inconnus ; prévenir l'atelier ; rouvrir. L'essai de restauration, avant la mise en service réelle, exerce cette procédure contre le simulateur.
+- **Le journal comptable**, gardé 10 ans, est exporté chaque mois hors de la base, vers un stockage séparé : il survit à une corruption découverte tard ou à un changement d'hébergeur.
 
 ### La supervision
 
 Chaque alerte a un seuil, un destinataire et un geste attendu. Sur l'hébergeur simulé, elles vont dans les journaux ; chez l'hébergeur réel, dans son outil de supervision, qui prévient le destinataire.
 
-| Alerte                                                       | Seuil de départ                   | Destinataire          | Geste attendu                                                        |
-| ------------------------------------------------------------ | --------------------------------- | --------------------- | -------------------------------------------------------------------- |
-| Une tâche de fond n'a pas tourné                             | Deux périodes sans passage réussi | Opérateur             | Redémarrer l'application, vérifier le bail en base                   |
-| Avis refusés pour signature                                  | Plus de 3 en une heure            | Opérateur             | Vérifier le secret des avis, chercher une tentative de falsification |
-| Écarts trouvés par la réconciliation                         | Dès le premier                    | Opérateur             | Lire l'écart ; avis perdu ou remboursement hors de l'application     |
-| Remboursement en échec, ou en attente depuis plus de 7 jours | Dès le premier                    | Claire et l'opérateur | Rembourser le client par un autre moyen, l'enregistrer               |
-| Contestation d'un paiement                                   | Dès la première                   | Claire                | Répondre à la contestation dans le tableau de bord de Stripe         |
-| Refus `401` ou `403` du prestataire                          | Dès le premier                    | Opérateur             | Vérifier la clé, sa rotation, la politique d'accès                   |
-| Appels au prestataire en erreur                              | Plus de 5 % sur 15 minutes        | Opérateur             | Consulter l'état du prestataire ; le téléphone reste ouvert          |
-| Retenues expirées rapportées aux paiements                   | Plus de 5 pour 1 sur une journée  | Opérateur             | Chercher un accaparement (modèle de menaces, M12)                    |
+| Alerte                                                         | Seuil de départ                  | Destinataire          | Geste attendu                                                                                                                   |
+| -------------------------------------------------------------- | -------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Une tâche de fond ne tourne pas                                | Deux périodes sans passage       | Opérateur             | Vérifier le bail en base et les journaux de l'application                                                                       |
+| La réconciliation tourne, mais le prestataire répond en erreur | Deux périodes de suite           | Opérateur             | Consulter l'état du prestataire ; rien à redémarrer ; le téléphone reste ouvert                                                 |
+| Avis refusés pour signature                                    | Plus de 3 en une heure           | Opérateur             | Vérifier le secret des avis, chercher une tentative de falsification                                                            |
+| Écarts trouvés par la réconciliation                           | Dès le premier                   | Opérateur             | Lire l'écart : avis perdu, ou paiement sans réservation                                                                         |
+| Remboursement non demandé                                      | Dès le premier                   | Claire et l'opérateur | Vérifier qu'il vient de l'atelier ; garder ou annuler la réservation ; sinon, traiter comme une clé compromise                  |
+| Remboursement en attente depuis plus de 7 jours                | Dès le premier                   | Claire et l'opérateur | Recharger le solde Stripe ou attendre ; **ne jamais rembourser autrement** : Stripe exécutera le remboursement [42]             |
+| Remboursement en échec                                         | Dès le premier                   | Claire et l'opérateur | Rembourser le client par un autre moyen et l'enregistrer ; si l'échec vient d'une contestation, répondre à la contestation [42] |
+| Contestation d'un paiement                                     | Dès la première, sur l'avis même | Claire                | Répondre dans le tableau de bord de Stripe, dans le délai du réseau, de 7 à 21 jours [47]                                       |
+| Refus `401` ou `403` du prestataire                            | Dès le premier                   | Opérateur             | Vérifier la clé, sa rotation, la politique d'accès                                                                              |
+| Appels au prestataire en erreur                                | Plus de 5 % sur 15 minutes       | Opérateur             | Consulter l'état du prestataire ; le téléphone reste ouvert                                                                     |
+| Cartes refusées                                                | Plus de 10 refus en une heure    | Opérateur             | Chercher un test de cartes volées (modèle de menaces, M10) ; durcir la limite de débit                                          |
+| Retenues expirées rapportées aux paiements                     | Plus de 5 pour 1 sur une journée | Opérateur             | Chercher un accaparement (modèle de menaces, M12)                                                                               |
+| Annulations remboursées d'un même client                       | Plus de 3 en 30 jours            | Claire                | Chercher un accaparement payé (modèle de menaces, M14)                                                                          |
 
 Les seuils sont des points de départ, à ajuster avec les premiers mois de données.
 

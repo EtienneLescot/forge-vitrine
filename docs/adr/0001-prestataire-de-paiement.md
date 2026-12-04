@@ -37,7 +37,8 @@ Le détail sourcé est dans la note de recherche.
 8. **Une réconciliation périodique** relit chez le prestataire, toutes les 5 minutes :
    - les sessions des réservations en attente de paiement, et des retenues expirées depuis moins de 24 h ;
    - les remboursements non terminés, y compris ceux restés en attente faute de solde [42] ;
-   - les remboursements et les contestations des réservations confirmées à venir, pour repérer un remboursement fait hors de l'application, par exemple depuis le tableau de bord de Stripe.
+   - les remboursements des réservations payées, jusqu'à 30 jours après le créneau, pour repérer un remboursement fait hors de l'application, par exemple depuis le tableau de bord de Stripe ;
+   - les contestations, jusqu'à 120 jours après le créneau : pour un rendez-vous payé d'avance, le délai de contestation court à partir de la date du rendez-vous [47].
 
    Après une restauration de la base, elle relit en plus les événements depuis l'instant de la sauvegarde ; Stripe les garde 30 jours [43] (ADR 0003).
 
