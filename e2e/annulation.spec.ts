@@ -279,11 +279,15 @@ test("[annulation/ouvrir-le-lien-n-annule-rien] un aperçu de messagerie, sans s
       expect(reponse.headers()["cache-control"]).toContain("no-store");
       expect(reponse.headers()["referrer-policy"]).toBe("no-referrer");
       expect(await reponse.text()).not.toMatch(/Camille|11 mars/);
+      // Sans script, la page ne demande rien au serveur : elle reste sur l'attente, sans donnée.
       await robot.goto(lien);
-      await expect(
-        robot.getByText("L'annulation en ligne demande JavaScript"),
-      ).toBeVisible();
-      await montrer(robot, robot.locator("main"));
+      const attente = robot.getByRole("heading", {
+        level: 1,
+        name: "Lecture de votre réservation…",
+      });
+      await expect(attente).toBeVisible();
+      await expect(robot.locator("main")).not.toContainText(/Camille|11 mars/);
+      await montrer(robot, attente);
     },
   );
   await apercu.close();
