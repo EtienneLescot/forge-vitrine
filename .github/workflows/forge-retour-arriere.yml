@@ -13,9 +13,9 @@ permissions: {}
 
 jobs:
   retour-arriere:
-    uses: EtienneLescot/forge-kit/.github/workflows/retour-arriere.yml@v0.6.0
+    uses: EtienneLescot/forge-kit/.github/workflows/retour-arriere.yml@v0.7.0
     with:
-      kit-ref: v0.6.0
+      kit-ref: v0.7.0
       version: ${{ inputs.version }}
     permissions:
       contents: read
