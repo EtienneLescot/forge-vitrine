@@ -49,6 +49,11 @@ export const TYPES_D_ALERTE = {
     geste:
       "Consulter l'état du prestataire ; rien à redémarrer, le téléphone de l'atelier reste ouvert.",
   },
+  "verification-en-erreur": {
+    destinataires: [OPERATEUR],
+    geste:
+      "Lire les journaux de l'application : la vérification bute sur un événement ou un remboursement, et le reprendra au passage suivant.",
+  },
   "refus-du-prestataire": {
     destinataires: [OPERATEUR],
     geste: "Vérifier la clé d'API, sa rotation et la politique d'accès.",

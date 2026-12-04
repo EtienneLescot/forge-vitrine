@@ -181,17 +181,23 @@ export async function appliquerEvenement(
 
 const UNE_HEURE_MS = 3_600_000;
 const SEUIL_DE_REFUS = 3;
+/** Les instants des derniers refus, jamais plus que le seuil n'en demande : la mémoire reste bornée. */
 const refus: number[] = [];
+/** L'heure déjà alertée : une rafale de faux avis n'écrit dans la base qu'une fois par heure. */
+let heureAlertee: string | null = null;
 
 /** Compte un avis refusé ; au-delà de 3 en une heure, une alerte, une fois par heure au plus. */
 async function compterUnRefus(db: Db, horloges: Horloges): Promise<void> {
   const reel = horloges.reel.getTime();
   refus.push(reel);
+  while (refus.length > SEUIL_DE_REFUS + 1) refus.shift();
   while (refus.length > 0 && refus[0] <= reel - UNE_HEURE_MS) refus.shift();
-  if (refus.length <= SEUIL_DE_REFUS) return;
+  const heure = horloges.reel.toISOString().slice(0, 13);
+  if (refus.length <= SEUIL_DE_REFUS || heureAlertee === heure) return;
+  heureAlertee = heure;
   await alerter(db, {
     type: "avis-refuses",
-    cle: horloges.reel.toISOString().slice(0, 13),
+    cle: heure,
     instant: horloges.metier,
   });
 }
@@ -199,9 +205,14 @@ async function compterUnRefus(db: Db, horloges: Horloges): Promise<void> {
 /** Oublie les refus comptés (tests). */
 export function oublierLesRefus(): void {
   refus.length = 0;
+  heureAlertee = null;
 }
 
-const TAILLE_MAX = 256 * 1024;
+/** Combien de refus le compteur garde en mémoire (tests). */
+export const refusEnMemoire = () => refus.length;
+
+/** Un avis du prestataire pèse quelques kilo-octets : au-delà, il est refusé sans être lu. */
+export const TAILLE_MAX = 256 * 1024;
 
 /**
  * `POST /api/paiement/avis` : authentifie l'avis, puis l'applique. `400` pour un avis faux, absent ou

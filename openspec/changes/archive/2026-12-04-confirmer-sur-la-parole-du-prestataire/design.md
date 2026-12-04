@@ -24,7 +24,7 @@ Voir `proposal.md` pour le pourquoi. #15 a livré la session Checkout avec une c
 
 `POST /api/paiement/avis` lit le corps brut (`request.text()`) et l'en-tête `Stripe-Signature`, puis appelle `stripe.webhooks.constructEvent(corps, entete, secret, 300)` du SDK officiel : HMAC SHA-256 comparé à temps constant, tolérance de 5 minutes sur l'horodatage signé, à l'horloge réelle du serveur.
 
-- Signature fausse, absente ou trop ancienne : `400`, aucun accès à la base, une ligne de journal sans le corps. Les refus sont comptés en mémoire sur une heure glissante ; au quatrième, une alerte « avis refusés » part, une fois par heure au plus. Le compteur est en mémoire pour qu'une rafale de faux avis ne se traduise pas en écritures dans la base.
+- Signature fausse, absente ou trop ancienne : `400`, aucun accès à la base, une ligne de journal sans le corps. Les refus sont comptés en mémoire sur une heure glissante ; au quatrième, une alerte « avis refusés » part, une fois par heure au plus. Le compteur est en mémoire, borné aux quatre derniers refus, et l'alerte d'une heure n'est écrite qu'une fois : une rafale de faux avis ne se traduit pas en écritures dans la base. Un corps annoncé de plus de 256 Ko est refusé sans être lu.
 - Sans `PAIEMENT_SECRET_AVIS` (poste sans paiement configuré), `503` : rien n'est traité. En production, le garde-fou du démarrage l'exige (décision 9).
 - Avis authentique : traité (décision 2), puis `200`. Une erreur pendant le traitement (prestataire injoignable à la relecture) rend `500` : le prestataire réessaiera, et la vérification le rattrapera.
 
@@ -70,7 +70,7 @@ La confirmation de #15 passe la retenue à « confirmée » par une mise à jour
 
 1. une mise à jour conditionnelle (`etat = 'expiree'` et la même session) vers « remboursement en cours », motif « paiement tardif », avec le paiement et l'acompte relus. Une seule des voies concurrentes (avis, vérification, retour du client) la gagne ; le journal reçoit une ligne « paiement tardif » avec 20,00 €, la session et le paiement ;
 2. la demande de remboursement, que toute voie qui voit la réservation « remboursement en cours » sans remboursement enregistré peut faire, et que la vérification relance :
-   - relire les remboursements du paiement chez le prestataire. S'il en existe un, il est adopté : aucun nouveau n'est créé (un échec n'est jamais relancé, ADR 0002) ;
+   - relire les remboursements du paiement chez le prestataire. S'il en existe un de l'acompte entier, il est adopté : aucun nouveau n'est créé (un échec n'est jamais relancé, ADR 0002). S'il n'en existe qu'un partiel, rien n'est remboursé en double : une alerte « écart » laisse la décision à l'opérateur ;
    - sinon, `POST /v1/refunds` du montant entier, `reason=requested_by_customer`, `metadata[reservation]`, avec la clé d'idempotence `remboursement-<référence>-<essai>`. Deux voies simultanées envoient la même clé : le prestataire ne crée qu'un remboursement ;
    - une `500` ou une absence de réponse est une issue inconnue (ADR 0001, décision 7) : l'essai est incrémenté, et le passage suivant relit d'abord la liste ; il ne crée, avec la nouvelle clé, que s'il n'en existe aucun ;
    - l'identifiant du remboursement est enregistré par une mise à jour conditionnelle (`remboursement is null`) ; le journal reçoit une ligne « demande de remboursement » avec le paiement et le remboursement.
@@ -82,7 +82,7 @@ Le client lit sur la page de retour que son paiement est arrivé trop tard et qu
 Pour un paiement, la liste relue des remboursements est comparée à la réservation :
 
 - **le remboursement du site** (identifiant enregistré, ou adopté par la décision 5) : `pending` laisse « remboursement en cours » ; `succeeded` passe à « remboursée » ; `failed` ou `canceled` passe à « remboursement en échec », avec le motif du prestataire, et une alerte « remboursement en échec » à Claire et à l'opérateur. Un succès suivi d'un échec passe de « remboursée » à « remboursement en échec ». Un remboursement en attente depuis plus de 7 jours lève l'alerte « remboursement en attente » (vérification, décision 8).
-- **un remboursement que le site n'a pas demandé** sur une réservation confirmée : « remboursement non demandé », identifiant et montant enregistrés, alerte à Claire et à l'opérateur, créneau gardé.
+- **un remboursement que le site n'a pas demandé** sur une réservation confirmée : « remboursement non demandé », identifiant et montant enregistrés, alerte à Claire et à l'opérateur, créneau gardé. Si l'avis du remboursement arrive avant celui du paiement, il ne trouve aucune réservation et laisse une alerte « écart » ; la confirmation qui suit rapproche alors les remboursements du paiement, et Claire est alertée quand même.
 
 ### 7. La contestation
 
@@ -96,6 +96,7 @@ Une seconde tâche de fond, `verification-du-prestataire`, toutes les 5 minutes 
 - **un repère** (`baux.repere`) : l'instant chez le prestataire du dernier événement lu. Elle liste les événements des cinq types suivis depuis le repère moins 10 minutes de chevauchement (`created[gte]`, pagination complète du SDK), au premier passage depuis 3 jours, et les applique du plus ancien au plus récent par le chemin des avis (décisions 2 et 3) ; ceux déjà au registre sont ignorés. Le repère avance au plus récent événement lu ;
 - **un écart** : un événement appliqué par la vérification n'avait pas été apporté par un avis. Il est inscrit au registre avec la source `verification` et lève l'alerte « écart » à l'opérateur ;
 - elle relance les remboursements à demander (décision 5) et signale les remboursements en attente depuis plus de 7 jours ;
+- **un élément qui échoue n'arrête pas le passage** : les autres événements et remboursements sont traités, le repère s'arrête au plus ancien événement en échec, que le passage suivant reprend ; au deuxième passage de suite en échec, l'alerte « prestataire en erreur » ou « vérification en erreur » part ;
 - **le prestataire en erreur** : le passage note l'issue « prestataire en erreur » et compte les passages de suite en erreur ; au deuxième, l'alerte « prestataire en erreur » part. Un refus `401` ou `403` lève aussitôt l'alerte « refus du prestataire ».
 
 En démonstration, `POST /api/pilotage/tache?nom=verification` la fait passer à la demande (404 hors démonstration), comme `POST /api/pilotage/tache` le fait pour l'entretien. Le libellé d'avis de #15 est inchangé.

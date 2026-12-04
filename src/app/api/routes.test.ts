@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reservations } from "@/db/schema";
+import { baux, reservations } from "@/db/schema";
 import { baseDeTest } from "@/db/test-db";
 import type { Db } from "@/db/client";
 
@@ -46,6 +46,24 @@ describe("les routes du serveur", () => {
     const corps = await reponse.json();
     expect(corps).toMatchObject({ statut: "ok", demonstration: true });
     expect(reponse.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("[exploitation/signaler-une-tache-de-fond-en-retard-sans-faire-tomber-le-site] la vérification en retard ou le prestataire en erreur : la santé répond toujours 200, et le signale", async () => {
+    await db.insert(baux).values({
+      nom: "verification-du-prestataire",
+      titulaire: "instance-a",
+      jusqua: new Date(),
+      dernierPassage: new Date(Date.now() - 60_000),
+      issue: "prestataire en erreur",
+    });
+    const { GET } = await import("./sante/route");
+    const reponse = await GET();
+    expect(reponse.status).toBe(200);
+    expect(await reponse.json()).toMatchObject({
+      statut: "ok",
+      verification: { issue: "prestataire en erreur", enRetard: false },
+      tache: { enRetard: true },
+    });
   });
 
   it("la santé répond 503 quand la base ne répond pas", async () => {

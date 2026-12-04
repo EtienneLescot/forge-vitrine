@@ -3,7 +3,7 @@
 // Chaque changement d'état est une mise à jour conditionnelle : rejoué, il ne fait rien de plus.
 import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { reservations } from "@/db/schema";
+import { alertes, reservations } from "@/db/schema";
 import { alerter } from "./alertes";
 import {
   PrestataireIndisponible,
@@ -30,6 +30,30 @@ const CHAMPS = {
   remboursement: reservations.remboursement,
   remboursementEssai: reservations.remboursementEssai,
 };
+
+/**
+ * Le remboursement déjà fait chez le prestataire qu'on peut adopter : seulement s'il rend l'acompte
+ * entier. Le journal et « Ma réservation » disent alors vrai en annonçant 20 €.
+ */
+const adoptable = (liste: RemboursementLu[], acompte: number | null) =>
+  liste.find((x) => x.montant === acompte);
+
+/** Un remboursement partiel existe déjà : rien n'est remboursé en double, l'opérateur décide. */
+async function signalerUnRemboursementPartiel(
+  db: Db,
+  reference: string,
+  paiement: string,
+  liste: RemboursementLu[],
+  maintenant: Date,
+): Promise<void> {
+  await alerter(db, {
+    type: "ecart",
+    cle: `remboursement-partiel:${paiement}`,
+    instant: maintenant,
+    reservation: reference,
+    references: [paiement, ...liste.map((x) => x.id)],
+  });
+}
 
 /** Enregistre le remboursement du site, s'il ne l'est pas encore ; le journal en garde la demande. */
 async function enregistrer(
@@ -117,8 +141,18 @@ export async function demanderRemboursement(
     .where(eq(reservations.id, reference));
   if (r?.etat !== "remboursement_en_cours" || r.remboursement || !r.paiement)
     return "sans effet";
-  const [existant] = await prestataire.remboursements(r.paiement);
-  let remboursement = existant;
+  const liste = await prestataire.remboursements(r.paiement);
+  let remboursement = adoptable(liste, r.acompteCentimes);
+  if (!remboursement && liste.length > 0) {
+    await signalerUnRemboursementPartiel(
+      db,
+      r.id,
+      r.paiement,
+      liste,
+      maintenant,
+    );
+    return "remboursement partiel : alerte";
+  }
   if (!remboursement) {
     try {
       remboursement = await prestataire.rembourser(
@@ -214,13 +248,43 @@ export async function rapprocherRemboursements(
     );
   }
   if (r.etat === "remboursement_en_cours" && !r.remboursement) {
-    if (!liste[0]) return enAvoir("sans effet");
-    await enregistrer(db, r.id, liste[0], maintenant);
-    return enAvoir(await appliquerIssue(db, r.id, liste[0], maintenant));
+    const entier = adoptable(liste, r.acompteCentimes);
+    if (!entier) {
+      if (liste.length > 0)
+        await signalerUnRemboursementPartiel(
+          db,
+          r.id,
+          paiement,
+          liste,
+          maintenant,
+        );
+      return enAvoir("sans effet");
+    }
+    await enregistrer(db, r.id, entier, maintenant);
+    return enAvoir(await appliquerIssue(db, r.id, entier, maintenant));
   }
   const notre = liste.find((x) => x.id === r.remboursement);
   if (!notre) return enAvoir("sans effet");
   return enAvoir(await appliquerIssue(db, r.id, notre, maintenant));
+}
+
+/**
+ * Un remboursement dont l'avis est arrivé avant celui du paiement n'a trouvé aucune réservation :
+ * une alerte « écart » en garde la trace. Quand ce paiement confirme enfin sa réservation, ses
+ * remboursements sont rapprochés : un remboursement non demandé n'échappe pas à Claire.
+ */
+export async function rattraperUnRemboursementVuAvant(
+  db: Db,
+  prestataire: Prestataire,
+  paiement: string | null,
+  maintenant: Date,
+): Promise<void> {
+  if (!paiement) return;
+  const [vu] = await db
+    .select({ id: alertes.id })
+    .from(alertes)
+    .where(eq(alertes.cle, `ecart:remboursement-sans-reservation:${paiement}`));
+  if (vu) await rapprocherRemboursements(db, prestataire, paiement, maintenant);
 }
 
 /** La vérification relance les remboursements restés à demander (prestataire injoignable, issue inconnue). */
@@ -229,6 +293,7 @@ export async function relancerRemboursements(
   prestataire: Prestataire,
   maintenant: Date,
 ): Promise<number> {
+  let premiereErreur: unknown = null;
   const aDemander = await db
     .select({ id: reservations.id })
     .from(reservations)
@@ -239,9 +304,15 @@ export async function relancerRemboursements(
       ),
     )
     .limit(20);
+  // Une demande qui échoue n'arrête pas les autres ; la première erreur remonte ensuite.
   for (const { id } of aDemander) {
-    await demanderRemboursement(db, prestataire, id, maintenant);
+    try {
+      await demanderRemboursement(db, prestataire, id, maintenant);
+    } catch (erreur) {
+      premiereErreur ??= erreur;
+    }
   }
+  if (premiereErreur !== null) throw premiereErreur;
   return aDemander.length;
 }
 

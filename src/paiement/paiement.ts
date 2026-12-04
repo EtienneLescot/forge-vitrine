@@ -24,7 +24,10 @@ import type {
   ParametresDeSession,
   SessionLue,
 } from "./prestataire";
-import { demanderRemboursement } from "./remboursement";
+import {
+  demanderRemboursement,
+  rattraperUnRemboursementVuAvant,
+} from "./remboursement";
 
 /** L'acompte, fixé par le serveur, jamais lu depuis le navigateur (M4). */
 export const ACOMPTE_CENTIMES = 2000;
@@ -327,8 +330,19 @@ async function confirmerSiPayee(
       maintenant,
     );
   }
-  if (confirmees.length === 1) return { statut: "confirmee", reference };
-  return etatApres(db, prestataire, reference, maintenant);
+  const issue =
+    confirmees.length === 1
+      ? ({ statut: "confirmee", reference } as const)
+      : await etatApres(db, prestataire, reference, maintenant);
+  if (issue.statut === "confirmee") {
+    await rattraperUnRemboursementVuAvant(
+      db,
+      prestataire,
+      session.paiement,
+      maintenant,
+    );
+  }
+  return issue;
 }
 
 /**

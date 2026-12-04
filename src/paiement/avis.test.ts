@@ -820,7 +820,7 @@ describe("la vérification auprès du prestataire", () => {
     });
   });
 
-  it("un refus 401 du prestataire alerte aussitôt l'opérateur ; une erreur de la base n'est pas une erreur du prestataire", async () => {
+  it("[exploitation/signaler-une-tache-de-fond-en-retard-sans-faire-tomber-le-site] un refus 401 du prestataire alerte aussitôt l'opérateur ; une autre erreur est notée « erreur », pas « prestataire en erreur »", async () => {
     const refuse: Prestataire = {
       ...prestataire(),
       evenements: () =>
@@ -851,7 +851,8 @@ describe("la vérification auprès du prestataire", () => {
       .select()
       .from(baux)
       .where(and(eq(baux.nom, VERIFICATION)));
-    expect(bail.erreursDeSuite).toBe(0);
+    expect([bail.issue, bail.erreursDeSuite]).toEqual([ISSUES.erreur, 2]);
+    expect(await alertesDe("verification-en-erreur")).toHaveLength(1);
   });
 });
 
@@ -878,5 +879,112 @@ describe("la vérification dans le processus de l'application", () => {
     } finally {
       clearInterval(minuterie);
     }
+  });
+});
+
+describe("ce que la relecture a trouvé", () => {
+  it("[paiement/refuser-un-avis-falsifie] une rafale de faux avis : la mémoire reste bornée, et la base ne reçoit qu'une alerte par heure", async () => {
+    const { refusEnMemoire } = await import("./avis");
+    const insertions = vi.spyOn(db, "insert");
+    for (let i = 0; i < 12; i++) {
+      expect(
+        (await envoyerAvisFabrique({ id: `evt_${i}` }, "faux")).status,
+      ).toBe(400);
+    }
+    expect(refusEnMemoire()).toBeLessThanOrEqual(4);
+    expect(insertions).toHaveBeenCalledTimes(1);
+    expect(await alertesDe("avis-refuses")).toHaveLength(1);
+  });
+
+  it("[paiement/un-remboursement-que-le-site-n-a-pas-demande] l'avis du remboursement fait depuis le tableau de bord arrive avant celui du paiement : à la confirmation, Claire est quand même alertée", async () => {
+    await piloter("avis/retenir", { type: "checkout.session.completed" });
+    const { reference, sessionId } = await partirPayer(CAMILLE);
+    await payerSansRevenir(sessionId);
+    const paiement = (
+      instance.simulateur.etat.sessions.get(sessionId) as {
+        objet: { payment_intent: string };
+      }
+    ).objet.payment_intent;
+    await piloter("remboursements", { payment_intent: paiement });
+    await avisLivres();
+    expect((await ligne(reference)).etat).toBe("retenue");
+    expect(await alertesDe("ecart")).toHaveLength(1);
+    await piloter("avis/liberer");
+    await avisLivres();
+    expect((await ligne(reference)).etat).toBe("remboursement_non_demande");
+    const [alerte] = await alertesDe("remboursement-non-demande");
+    expect(alerte.destinataires).toEqual(["Claire", "opérateur"]);
+  });
+
+  it("[paiement/un-paiement-arrive-apres-la-reprise-du-creneau] un remboursement partiel existe déjà : il n'est pas pris pour les 20 €, rien n'est doublé, et l'opérateur est alerté", async () => {
+    const { camille } = await paiementTardifDeCamille();
+    const paiement = (
+      instance.simulateur.etat.sessions.get(camille.sessionId) as {
+        objet: { payment_intent: string };
+      }
+    ).objet.payment_intent;
+    await piloter("remboursements", { payment_intent: paiement, amount: 500 });
+    await avisLivres();
+    await piloter("avis/liberer");
+    await avisLivres();
+    await verifier();
+    const r = await ligne(camille.reference);
+    expect([r.etat, r.remboursement]).toEqual(["remboursement_en_cours", null]);
+    expect(instance.simulateur.etat.remboursements.size).toBe(1);
+    const partiel = (await alertesDe("ecart")).filter((a) =>
+      a.cle.includes("remboursement-partiel"),
+    );
+    expect(partiel).toHaveLength(1);
+    expect((await journal(camille.reference)).map((l) => l.type)).not.toContain(
+      "remboursement",
+    );
+  });
+
+  it("[paiement/un-avis-perdu] un événement qui échoue n'arrête pas la vérification : les suivants sont rattrapés, le repère l'attend, et il est repris au passage suivant", async () => {
+    await piloter("avis/perdre", { type: "checkout.session.completed" });
+    const camille = await partirPayer(CAMILLE);
+    await payerSansRevenir(camille.sessionId);
+    await piloter("avis/perdre", { type: "checkout.session.completed" });
+    const hugo = await partirPayer(HUGO, SAMEDI_MIDI);
+    await new Promise((ok) => setTimeout(ok, 1100));
+    await payerSansRevenir(hugo.sessionId);
+    await avisLivres();
+    const reel = prestataire();
+    const capricieux: Prestataire = {
+      ...reel,
+      lire: (id) =>
+        id === camille.sessionId
+          ? Promise.reject(new Error("session illisible"))
+          : reel.lire(id),
+    };
+    const passer = (p: Prestataire) =>
+      passerVerification(
+        db,
+        "instance-a",
+        { metier: horloge, reel: new Date() },
+        p,
+      );
+    expect(await passer(capricieux)).toMatchObject({
+      issue: ISSUES.erreur,
+      evenements: 2,
+      ecarts: 1,
+    });
+    expect((await ligne(hugo.reference)).etat).toBe("confirmee");
+    expect((await ligne(camille.reference)).etat).toBe("retenue");
+    const evenementDeCamille = (
+      instance.simulateur.etat.evenements as {
+        created: number;
+        data: { object: { id: string } };
+      }[]
+    ).find((e) => e.data.object.id === camille.sessionId);
+    const [bail] = await db
+      .select()
+      .from(baux)
+      .where(eq(baux.nom, VERIFICATION));
+    expect(bail.repere?.getTime()).toBe(
+      (evenementDeCamille?.created ?? 0) * 1000,
+    );
+    expect(await passer(reel)).toMatchObject({ issue: ISSUES.ok, ecarts: 1 });
+    expect((await ligne(camille.reference)).etat).toBe("confirmee");
   });
 });

@@ -38,24 +38,34 @@ export type PassageDeVerification =
       readonly ecarts: number;
     };
 
-/** Le prestataire en erreur : l'alerte part au deuxième passage de suite, une fois par heure au plus. */
+type Bilan = {
+  evenements: number;
+  ecarts: number;
+  /** Le premier élément qui a échoué : le passage continue sans lui, et le suivant le reprend. */
+  erreur: unknown;
+  /** L'instant du plus ancien événement en échec : le repère n'avance pas au-delà. */
+  premierEchec: number | null;
+};
+
+/** Le passage a échoué en partie ou en entier : l'alerte part au deuxième passage de suite. */
 async function noterUneErreur(
   db: Db,
-  erreur: unknown,
+  bilan: Bilan,
   erreursDeSuite: number,
   horloges: Horloges,
 ): Promise<PassageDeVerification> {
+  const { erreur } = bilan;
   const duPrestataire = erreur instanceof PrestataireIndisponible;
   const issue = duPrestataire ? ISSUES.prestataire : ISSUES.erreur;
-  const suite = duPrestataire ? erreursDeSuite + 1 : 0;
+  const suite = erreursDeSuite + 1;
   await db
     .update(baux)
     .set({ dernierPassage: horloges.reel, issue, erreursDeSuite: suite })
     .where(eq(baux.nom, VERIFICATION));
   const heure = horloges.reel.toISOString().slice(0, 13);
-  if (duPrestataire && suite >= 2) {
+  if (suite >= 2) {
     await alerter(db, {
-      type: "prestataire-en-erreur",
+      type: duPrestataire ? "prestataire-en-erreur" : "verification-en-erreur",
       cle: heure,
       instant: horloges.metier,
     });
@@ -68,7 +78,49 @@ async function noterUneErreur(
     });
   }
   console.error(`Tâche de fond « ${VERIFICATION} » : ${issue}.`);
-  return { tenu: true, issue, evenements: 0, ecarts: 0 };
+  return {
+    tenu: true,
+    issue,
+    evenements: bilan.evenements,
+    ecarts: bilan.ecarts,
+  };
+}
+
+/**
+ * Applique les événements relus, du plus ancien au plus récent. Un événement qui échoue n'arrête pas
+ * les autres : il est noté, et le repère ne le dépasse pas, pour que le passage suivant le reprenne.
+ */
+async function appliquerLesEvenements(
+  db: Db,
+  prestataire: Prestataire,
+  depuis: number,
+  horloges: Horloges,
+): Promise<Bilan & { dernier: number | null }> {
+  const evenements = (await prestataire.evenements(depuis, TYPES_SUIVIS))
+    .slice()
+    .sort((a, b) => a.creeLe - b.creeLe || a.id.localeCompare(b.id));
+  const bilan: Bilan = {
+    evenements: evenements.length,
+    ecarts: 0,
+    erreur: null,
+    premierEchec: null,
+  };
+  for (const evenement of evenements) {
+    try {
+      const effet = await appliquerEvenement(
+        db,
+        prestataire,
+        evenement,
+        "verification",
+        horloges.metier,
+      );
+      if (effet !== null) bilan.ecarts++;
+    } catch (erreur) {
+      bilan.erreur ??= erreur;
+      bilan.premierEchec ??= evenement.creeLe;
+    }
+  }
+  return { ...bilan, dernier: evenements.at(-1)?.creeLe ?? null };
 }
 
 /** Un passage de la vérification ; sans le bail, il ne fait rien. */
@@ -92,50 +144,52 @@ export async function passerVerification(
     .select({ repere: baux.repere, erreursDeSuite: baux.erreursDeSuite })
     .from(baux)
     .where(eq(baux.nom, VERIFICATION));
+  const depuis = bail?.repere
+    ? Math.floor(bail.repere.getTime() / 1000) - CHEVAUCHEMENT_S
+    : Math.floor(horloges.reel.getTime() / 1000) - PREMIER_PASSAGE_S;
+  let bilan: Bilan & { dernier: number | null };
   try {
-    const depuis = bail?.repere
-      ? Math.floor(bail.repere.getTime() / 1000) - CHEVAUCHEMENT_S
-      : Math.floor(horloges.reel.getTime() / 1000) - PREMIER_PASSAGE_S;
-    const evenements = (await prestataire.evenements(depuis, TYPES_SUIVIS))
-      .slice()
-      .sort((a, b) => a.creeLe - b.creeLe || a.id.localeCompare(b.id));
-    let ecarts = 0;
-    for (const evenement of evenements) {
-      const effet = await appliquerEvenement(
-        db,
-        prestataire,
-        evenement,
-        "verification",
-        horloges.metier,
-      );
-      if (effet !== null) ecarts++;
-    }
+    bilan = await appliquerLesEvenements(db, prestataire, depuis, horloges);
+  } catch (erreur) {
+    // La liste des événements elle-même n'a pas pu être lue.
+    bilan = {
+      evenements: 0,
+      ecarts: 0,
+      erreur,
+      premierEchec: null,
+      dernier: null,
+    };
+  }
+  try {
     await relancerRemboursements(db, prestataire, horloges.metier);
-    await signalerRemboursementsEnAttente(db, horloges.metier);
-    const dernier = evenements.at(-1)?.creeLe;
-    const repere =
-      dernier !== undefined &&
-      (!bail?.repere || dernier * 1000 > bail.repere.getTime())
-        ? new Date(dernier * 1000)
-        : (bail?.repere ?? null);
+  } catch (erreur) {
+    bilan.erreur ??= erreur;
+  }
+  await signalerRemboursementsEnAttente(db, horloges.metier);
+  const jusqua = bilan.premierEchec ?? bilan.dernier;
+  if (
+    jusqua !== null &&
+    (!bail?.repere ||
+      bilan.premierEchec !== null ||
+      jusqua * 1000 > bail.repere.getTime())
+  ) {
     await db
       .update(baux)
-      .set({
-        dernierPassage: horloges.reel,
-        issue: ISSUES.ok,
-        erreursDeSuite: 0,
-        repere,
-      })
+      .set({ repere: new Date(jusqua * 1000) })
       .where(eq(baux.nom, VERIFICATION));
-    return {
-      tenu: true,
-      issue: ISSUES.ok,
-      evenements: evenements.length,
-      ecarts,
-    };
-  } catch (erreur) {
-    return noterUneErreur(db, erreur, bail?.erreursDeSuite ?? 0, horloges);
   }
+  if (bilan.erreur !== null)
+    return noterUneErreur(db, bilan, bail?.erreursDeSuite ?? 0, horloges);
+  await db
+    .update(baux)
+    .set({ dernierPassage: horloges.reel, issue: ISSUES.ok, erreursDeSuite: 0 })
+    .where(eq(baux.nom, VERIFICATION));
+  return {
+    tenu: true,
+    issue: ISSUES.ok,
+    evenements: bilan.evenements,
+    ecarts: bilan.ecarts,
+  };
 }
 
 const CLE = Symbol.for("bicyclerie-mirabelle.verification");
