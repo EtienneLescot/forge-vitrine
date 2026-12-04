@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { EnTete } from "@/composants/en-tete";
+import { Icone } from "@/composants/icones";
 import {
   adresseSurUneLigne,
   capitaliser,
@@ -17,79 +18,17 @@ import {
 } from "@/contenu/atelier";
 import { SITE } from "@/site";
 
+const NAVIGATION = [
+  { href: "#prestations", libelle: "Prestations et tarifs" },
+  { href: "#horaires", libelle: "Horaires" },
+  { href: "#contact", libelle: "Venir à l'atelier" },
+  { href: "/reserver", libelle: "Réserver une révision" },
+];
+
 const TELEPHONE = insecable(COORDONNEES.telephone);
 const APPELER = lienTelephone(COORDONNEES.telephone);
 const ECRIRE = lienEmail(COORDONNEES.email);
 const GROUPES = regrouperHoraires(HORAIRES);
-
-// Icônes décoratives, dessinées en SVG dans la page : aucune ressource à charger.
-const ICONES = {
-  tel: (
-    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
-  ),
-  horloge: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </>
-  ),
-  lieu: (
-    <>
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </>
-  ),
-  mail: (
-    <>
-      <rect x="2" y="4" width="20" height="16" rx="2" />
-      <polyline points="22 6 12 13 2 6" />
-    </>
-  ),
-  ok: <polyline points="20 6 9 17 4 12" strokeWidth={2.5} />,
-  info: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <line x1="12" y1="16" x2="12" y2="12" />
-      <line x1="12" y1="8" x2="12.01" y2="8" />
-    </>
-  ),
-} satisfies Record<string, ReactNode>;
-
-function Icone({ nom }: { nom: keyof typeof ICONES }) {
-  return (
-    <svg
-      className="icone"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {ICONES[nom]}
-    </svg>
-  );
-}
-
-function Roue() {
-  return (
-    <svg
-      viewBox="0 0 32 32"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.4}
-      strokeLinecap="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle cx="16" cy="16" r="12" />
-      <circle cx="16" cy="16" r="2.5" />
-      <path d="M16 4v9.5M16 18.5V28M4 16h9.5M18.5 16H28M7.5 7.5l6.7 6.7M17.8 17.8l6.7 6.7M24.5 7.5l-6.7 6.7M14.2 17.8l-6.7 6.7" />
-    </svg>
-  );
-}
 
 function Velo() {
   return (
@@ -137,41 +76,6 @@ function AdresseSurDeuxLignes() {
       {COORDONNEES.rue}
       <br /> {COORDONNEES.codePostal} {COORDONNEES.ville}
     </>
-  );
-}
-
-function EnTete() {
-  return (
-    <header className="entete">
-      <div className="conteneur">
-        <Link className="marque" href="/" prefetch={false}>
-          <span className="marque-logo" aria-hidden="true">
-            <Roue />
-          </span>
-          <span className="marque-nom">
-            {SITE.nom}
-            <small>Atelier de réparation de vélos à Nancy</small>
-          </span>
-        </Link>
-        <nav className="navigation" aria-label="Navigation principale">
-          <ul>
-            <li>
-              <a href="#prestations">Prestations et tarifs</a>
-            </li>
-            <li>
-              <a href="#horaires">Horaires</a>
-            </li>
-            <li>
-              <a href="#contact">Venir à l&apos;atelier</a>
-            </li>
-          </ul>
-          <a className="bouton bouton-vert bouton-compact" href={APPELER}>
-            <Icone nom="tel" />
-            Appeler
-          </a>
-        </nav>
-      </div>
-    </header>
   );
 }
 
@@ -327,6 +231,16 @@ function Prestations() {
                 </div>
                 <p>{description}</p>
                 {etiquette && <span className="etiquette">{etiquette}</span>}
+                {nom === "Révision complète" && (
+                  <Link
+                    className="bouton bouton-vert bouton-compact reserver"
+                    href="/reserver"
+                    prefetch={false}
+                  >
+                    <Icone nom="calendrier" />
+                    Réserver une révision
+                  </Link>
+                )}
               </li>
             );
           })}
@@ -478,7 +392,7 @@ export default function Accueil() {
       <a className="lien-evitement" href="#contenu">
         Aller au contenu
       </a>
-      <EnTete />
+      <EnTete liens={NAVIGATION} />
       <main id="contenu">
         <Accroche />
         <InfosPratiques />

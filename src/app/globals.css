@@ -812,3 +812,8 @@ a:focus-visible {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Le lien vers la réservation, sur la carte de la révision complète. */
+.prestation .reserver {
+  align-self: flex-start;
+}
