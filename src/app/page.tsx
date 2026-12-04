@@ -361,6 +361,9 @@ function Pied() {
             <p>
               <a href={ECRIRE}>{COORDONNEES.email}</a>
             </p>
+            <p>
+              <a href="/reserver/ma-reservation">Ma réservation</a>
+            </p>
           </div>
           <div>
             <h2>Horaires</h2>
