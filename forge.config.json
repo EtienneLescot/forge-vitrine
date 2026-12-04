@@ -1,17 +1,29 @@
 {
   "curseur": "jalons",
-  "miseEnService": "pages",
+  "miseEnService": "conteneur",
   "tests": ["src/**/*.test.ts", "src/**/*.test.tsx", "e2e/**/*.spec.ts"],
-  "code": ["src/**", "e2e/**", "public/**"],
-  "migrations": [],
+  "code": [
+    "src/**",
+    "e2e/**",
+    "public/**",
+    "drizzle/**",
+    "migrate.mjs",
+    "Dockerfile"
+  ],
+  "migrations": ["drizzle/*.sql"],
   "qualite": {
     "couvertureMin": 80,
     "duplicationMax": 3,
     "chemins": ["src"]
   },
-  "site": {
-    "build": "npm run build",
-    "dossier": "out"
+  "conteneur": {
+    "secrets": ["DATABASE_URL"],
+    "simulation": {}
+  },
+  "preview": {
+    "env": {
+      "HORLOGE_PILOTABLE": "oui"
+    }
   },
   "cheminsSensibles": [
     {
@@ -20,7 +32,35 @@
     },
     {
       "motif": "forge.config.json",
-      "raison": "Réglages de la forge (curseur, seuils, chemins sensibles)"
+      "raison": "Réglages de la forge (curseur, seuils, chemins sensibles, mise en service et secrets)"
+    },
+    {
+      "motif": "src/reservation/**",
+      "raison": "Réservation : unicité des créneaux, retenues, limites contre les abus, données personnelles (modèle de menaces, M11 à M14, M22, M23)"
+    },
+    {
+      "motif": "src/app/api/**",
+      "raison": "Points d'entrée du serveur : retenue, santé, pilotage de la démonstration"
+    },
+    {
+      "motif": "src/db/**",
+      "raison": "Schéma et connexion à la base : les garanties portées par la base (ADR 0002)"
+    },
+    {
+      "motif": "drizzle/**",
+      "raison": "Migrations : elles n'avancent que dans un sens et restent compatibles avec la version précédente (ADR 0002, ADR 0003)"
+    },
+    {
+      "motif": "migrate.mjs",
+      "raison": "Application des migrations à chaque mise en service, dans l'image de production"
+    },
+    {
+      "motif": "Dockerfile",
+      "raison": "Image de production : image de base épinglée, utilisateur sans privilège, contenu minimal (ADR 0003)"
+    },
+    {
+      "motif": "next.config.ts",
+      "raison": "En-têtes de sécurité (politique de contenu, cache, référent) et sortie de l'image"
     }
   ]
 }
