@@ -19,6 +19,9 @@ const carte = (page: Page, nom: string) =>
   prestations(page)
     .getByRole("listitem")
     .filter({ has: page.getByRole("heading", { name: nom, level: 3 }) });
+/** Le texte de la carte commence par le nom de la prestation suivi de son tarif, et de rien d'autre. */
+const nomPuisTarif = (nom: string, prix: string) =>
+  new RegExp(`^${nom}\\s*${prix.replaceAll(" ", "\\s")}(?![\\d,])`);
 const horaires = (page: Page) =>
   page.getByRole("table", { name: /Horaires d'ouverture/ });
 
@@ -38,7 +41,7 @@ test("[accueil/voir-le-prix-d-une-revision-complete] je lis le prix de la révis
   await revision.scrollIntoViewIfNeeded();
 
   await expect(revision).toBeVisible();
-  await expect(revision).toContainText("59 €");
+  await expect(revision).toHaveText(nomPuisTarif("Révision complète", "59 €"));
   await expect(prestations(page)).toContainText("Le devis est gratuit");
 });
 
@@ -50,7 +53,7 @@ test("[accueil/lire-les-six-prestations-et-leur-tarif] je lis les six prestation
 
   await expect(prestations(page).getByRole("listitem")).toHaveCount(6);
   for (const [nom, prix] of PRESTATIONS) {
-    await expect(carte(page, nom)).toContainText(prix);
+    await expect(carte(page, nom)).toHaveText(nomPuisTarif(nom, prix));
   }
   await expect(prestations(page)).toContainText(
     "la plupart des réparations sont faites dans la journée",
@@ -103,25 +106,35 @@ test("[accueil/lire-les-horaires-des-sept-jours] un lecteur d'écran annonce les
   `);
 });
 
-test.describe("sur un ordinateur", () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
+// Les fenêtres de navigateur des ordinateurs courants, barres du navigateur déduites.
+const ORDINATEURS = [
+  { nom: "portable 1280 × 800", width: 1280, height: 800 },
+  { nom: "fenêtre 1280 × 720", width: 1280, height: 720 },
+  { nom: "portable 1366 × 768", width: 1366, height: 657 },
+  { nom: "écran 1920 × 1080 à 125 %", width: 1536, height: 730 },
+  { nom: "écran 1920 × 1080", width: 1920, height: 950 },
+];
 
-  test("[accueil/trouver-le-telephone-et-l-adresse-des-l-arrivee] je vois le téléphone et l'adresse sans faire défiler", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    const essentiel = page.getByRole("region", { name: "Infos pratiques" });
-
-    const telephone = essentiel.getByRole("link", { name: TELEPHONE });
-    await expect(telephone).toHaveText(TELEPHONE);
-    await expect(telephone).toBeInViewport({ ratio: 1 });
-
-    const adresse = essentiel.getByRole("link", {
-      name: /8 rue des Rayons\s+54000 Nancy/,
-    });
-    await expect(adresse).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+test("[accueil/trouver-le-telephone-et-l-adresse-des-l-arrivee] sur un ordinateur, je vois le téléphone et l'adresse sans faire défiler", async ({
+  page,
+}) => {
+  await page.setViewportSize(ORDINATEURS[0]);
+  await page.goto("/");
+  const essentiel = page.getByRole("region", { name: "Infos pratiques" });
+  const telephone = essentiel.getByRole("link", { name: TELEPHONE });
+  const adresse = essentiel.getByRole("link", {
+    name: /8 rue des Rayons\s+54000 Nancy/,
   });
+  await expect(telephone).toHaveText(TELEPHONE);
+
+  for (const { nom, width, height } of ORDINATEURS) {
+    await test.step(nom, async () => {
+      await page.setViewportSize({ width, height });
+      await expect(telephone).toBeInViewport({ ratio: 1 });
+      await expect(adresse).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    });
+  }
 });
 
 test("[accueil/venir-a-l-atelier-mene-a-l-adresse-et-aux-horaires] « Venir à l'atelier » mène à l'adresse et aux horaires", async ({

@@ -145,7 +145,7 @@ describe("coordonnées", () => {
     expect(() => lienTelephone("01 23 45")).toThrow(/dix chiffres/);
   });
 
-  it("[accueil/trouver-le-telephone-et-l-adresse-des-l-arrivee] écrit l'adresse de l'atelier sur une ligne", () => {
+  it("écrit l'adresse de l'atelier sur une ligne, pour le pied de page", () => {
     expect(adresseSurUneLigne(COORDONNEES)).toBe(
       "8 rue des Rayons, 54000 Nancy",
     );
