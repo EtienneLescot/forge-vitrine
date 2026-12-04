@@ -13,6 +13,7 @@ import {
   lienTelephone,
   PRESTATIONS,
   regrouperHoraires,
+  type Jour,
 } from "@/contenu/atelier";
 import { SITE } from "@/site";
 
@@ -221,6 +222,20 @@ function Accroche() {
   );
 }
 
+/** « Mar. au ven. » à l'écran ; un lecteur d'écran lit « Du mardi au vendredi », sans abréviation. */
+function JoursAbreges({ jours }: { jours: Jour[] }) {
+  const abrege = designerJours(jours, "abrege");
+  if (jours.length === 1) return abrege;
+  return (
+    <>
+      <span aria-hidden="true">{abrege}</span>
+      <span className="visuellement-cache">
+        {capitaliser(designerJours(jours, "article"))}
+      </span>
+    </>
+  );
+}
+
 function InfosPratiques() {
   return (
     <section className="pratique" aria-label="Infos pratiques">
@@ -236,7 +251,8 @@ function InfosPratiques() {
                 {GROUPES.map(({ jours, plage }) =>
                   plage ? (
                     <span key={jours[0]} className="ligne">
-                      {designerJours(jours, "abrege")}&nbsp;:{" "}
+                      <JoursAbreges jours={jours} />
+                      &nbsp;:{" "}
                       <span className="insecable">{formaterPlage(plage)}</span>
                     </span>
                   ) : (

@@ -14,7 +14,7 @@
   - [accueil/lire-les-six-prestations-et-leur-tarif]
   - [accueil/savoir-si-l-atelier-est-ouvert-le-samedi]
   - [accueil/lire-les-horaires-des-sept-jours]
-  - [accueil/trouver-le-telephone-et-l-adresse-des-l-arrivee] (fenêtre de 1280 × 800)
+  - [accueil/trouver-le-telephone-et-l-adresse-des-l-arrivee] (fenêtres des ordinateurs courants, de 1280 × 720 à 1920 × 1080)
   - [accueil/venir-a-l-atelier-mene-a-l-adresse-et-aux-horaires]
   - [accueil/lire-la-page-et-appeler-depuis-un-telephone] (fenêtre de 375 pixels, sans défilement de côté, lien `tel:`)
   - [accueil/parcourir-la-page-au-clavier]
@@ -26,6 +26,7 @@
 ## 3. Vérification sur le poste
 
 - [x] 3.1 Vérifier que `npm run verifier`, `npx forge tokens` et `npm run e2e` sont verts
+- [x] 3.2 Resserrer l'accroche sur les écrans d'ordinateur de moins de 800 pixels de haut, après la revue IA, et vérifier que le scénario « ordinateur » passe à chaque taille d'écran courante
 
 ## Workflow follow-up
 

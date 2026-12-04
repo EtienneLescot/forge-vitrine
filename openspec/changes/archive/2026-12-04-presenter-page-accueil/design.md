@@ -47,9 +47,16 @@ Les icônes et le vélo de l'accroche sont des SVG écrits dans la page, décora
 ### Les tests
 
 - Tests unitaires (Vitest) sur le module de contenu : tarifs, horaires des sept jours, résumés, lien d'appel.
-- Un test E2E Playwright par scénario de la spec, joué sur la preview et filmé. Le scénario « ordinateur » se joue dans une fenêtre de 1280 × 800 pixels (la largeur de la maquette, la hauteur d'un écran d'ordinateur portable courant) ; le scénario « téléphone » dans une fenêtre de 375 × 812 pixels.
+- Un test E2E Playwright par scénario de la spec, joué sur la preview et filmé. Le scénario « ordinateur » se joue dans les fenêtres de navigateur des ordinateurs courants, barres du navigateur déduites : 1280 × 800, 1280 × 720, 1366 × 768, 1920 × 1080 à 125 % et 1920 × 1080 ; le scénario « téléphone » dans une fenêtre de 375 × 812 pixels.
+
+### L'accroche se resserre sur les écrans d'ordinateur peu hauts
+
+À 1280 × 800, la maquette laisse le téléphone et l'adresse des infos pratiques juste au-dessus du bas de l'écran. Sur un écran moins haut (portable en 1366 × 768, fenêtre de 1280 × 720), ils passeraient dessous, contre le scénario et contre le premier principe du design system (« l'essentiel d'abord »). Sous 800 pixels de haut, sur ordinateur, l'accroche se resserre donc : titre en `titre-1` au lieu d'`affiche`, comme sur téléphone, et marges réduites d'un cran de l'échelle. À 800 pixels de haut et plus, la page est celle de la maquette. Ce point a été relevé par la revue IA de la PR.
+
+Alternative écartée : resserrer l'accroche pour toutes les hauteurs. La page s'éloignerait de la maquette validée là où ce n'est pas nécessaire.
 
 ## Risks / Trade-offs
 
-- [Les polices du système varient d'un poste à l'autre ; un titre plus large peut passer sur une ligne de plus et repousser les informations pratiques] → le test « ordinateur » vérifie que le téléphone et l'adresse sont entièrement visibles sans défilement ; il est joué sur la preview en CI, avec les polices du runner.
+- [Les polices du système varient d'un poste à l'autre ; un titre plus large peut passer sur une ligne de plus et repousser les informations pratiques] → le test « ordinateur » vérifie, pour chaque taille d'écran courante, que le téléphone et l'adresse sont entièrement visibles sans défilement ; il est joué sur la preview en CI, avec les polices du runner.
+- [Sur un écran d'ordinateur à la fois étroit et bas, comme 1024 × 640, avec des polices larges, l'adresse peut encore passer sous le bas de l'écran] → hors des tailles courantes visées ; les infos pratiques restent à un défilement.
 - [Le serveur de développement de Next.js ajoute un bouton d'outils qui peut prendre le focus] → le test clavier ne compte que les liens et boutons de la page.

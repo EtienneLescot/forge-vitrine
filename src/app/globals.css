@@ -772,6 +772,40 @@ a:focus-visible {
   }
 }
 
+/* Ordinateur à l'écran peu haut (portable en 1366 × 768, fenêtre de 1280 × 720…) : l'accroche se resserre
+   pour que le téléphone et l'adresse des infos pratiques restent visibles sans faire défiler. */
+@media (min-width: 821px) and (max-height: 799px) {
+  .accroche {
+    padding-top: var(--space-6);
+  }
+
+  .accroche .conteneur {
+    padding-bottom: var(--space-5);
+  }
+
+  .accroche h1 {
+    font-size: var(--font-taille-titre-1);
+  }
+
+  .accroche .intro {
+    margin-top: var(--space-4);
+    font-size: var(--font-taille-texte);
+    text-wrap: pretty;
+  }
+
+  .actions {
+    margin-top: var(--space-5);
+  }
+
+  .garanties {
+    margin-top: var(--space-4);
+  }
+
+  .illustration {
+    max-width: 20rem;
+  }
+}
+
 /* Tablette */
 @media (min-width: 821px) and (max-width: 1100px) {
   .prestations {
