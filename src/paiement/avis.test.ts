@@ -854,3 +854,29 @@ describe("la vérification auprès du prestataire", () => {
     expect(bail.erreursDeSuite).toBe(0);
   });
 });
+
+describe("la vérification dans le processus de l'application", () => {
+  it("[exploitation/deux-verifications-en-meme-temps] démarre au lancement, se fait passer à la demande, et ne fait rien sans prestataire", async () => {
+    const { demarrerVerification, verifierMaintenant } =
+      await import("./verification");
+    let branche: Prestataire | null = null;
+    const minuterie = demarrerVerification(
+      () => db,
+      () => horloge,
+      () => branche,
+    );
+    try {
+      expect(await verifierMaintenant()).toBe(true);
+      expect(await db.select().from(baux)).toEqual([]);
+      branche = prestataire();
+      expect(await verifierMaintenant()).toBe(true);
+      const [bail] = await db
+        .select()
+        .from(baux)
+        .where(eq(baux.nom, VERIFICATION));
+      expect(bail.issue).toBe(ISSUES.ok);
+    } finally {
+      clearInterval(minuterie);
+    }
+  });
+});
