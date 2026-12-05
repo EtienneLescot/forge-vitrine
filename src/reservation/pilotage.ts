@@ -4,6 +4,7 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { dernieresAlertes } from "@/paiement/alertes";
+import { limiteDesAnnulations } from "@/paiement/annulation";
 import { verifierMaintenant } from "@/paiement/verification";
 import { horlogePilotable, reglerHorloge } from "./horloge";
 import { limiteDesRetenues } from "./limite-de-debit";
@@ -35,6 +36,7 @@ export async function reinitialiser(db: Db): Promise<Response> {
   if (!horlogePilotable()) return introuvable();
   await db.execute(sql`delete from reservations`);
   limiteDesRetenues().reinitialiser();
+  limiteDesAnnulations().reinitialiser();
   return new Response(null, { status: 204 });
 }
 

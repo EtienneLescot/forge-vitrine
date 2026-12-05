@@ -146,13 +146,14 @@ test("[paiement/payer-et-voir-sa-reservation-confirmee] Camille paie 20,00 € a
     },
   );
   // Le lien n'est montré qu'une fois : rechargée, la page ne le réaffiche pas, et rien n'est confirmé deux fois.
+  // Ouvert, il mène à l'annulation (#17), sans rien annuler.
   const adresse = await lien.inputValue();
   await page.reload();
   await expect(confirmee(page)).toBeVisible();
   await expect(champDuLien(page)).toHaveCount(0);
   await page.goto(adresse);
   await expect(
-    page.getByRole("heading", { name: "L'annulation en ligne arrive bientôt" }),
+    page.getByRole("button", { name: "Annuler et être remboursé de 20 €" }),
   ).toBeVisible();
 });
 

@@ -1,7 +1,11 @@
 // Ce que la page de confirmation et « Ma réservation » affichent, au seul navigateur de la réservation.
 import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { MOTIFS_DE_REMBOURSEMENT, reservations } from "@/db/schema";
+import {
+  journalOperations,
+  MOTIFS_DE_REMBOURSEMENT,
+  reservations,
+} from "@/db/schema";
 import { empreinte } from "@/reservation/demande-de-retenue";
 import {
   decrireCreneau,
@@ -9,6 +13,7 @@ import {
 } from "@/reservation/description";
 import {
   dateDeParis,
+  ecrireDate,
   ecrireHeureDe,
   ecrireJourEtMois,
 } from "@/reservation/temps";
@@ -44,6 +49,11 @@ export function referenceCourte(reference: string): string {
 function ecrireLeJour(instant: Date): string {
   const date = dateDeParis(instant);
   return `le ${ecrireJourEtMois(date)} ${date.annee} à ${ecrireHeureDe(instant)}`;
+}
+
+/** « le mercredi 10 mars 2027 à 10 h 16 » */
+export function ecrireLeJourEtLHeure(instant: Date): string {
+  return `le ${ecrireDate(dateDeParis(instant))} à ${ecrireHeureDe(instant)}`;
 }
 
 const CHAMPS = {
@@ -124,18 +134,34 @@ export async function vueDeLaConfirmation(
   };
 }
 
+/** Où en est le remboursement de l'acompte : demandé (en cours), effectué, ou en échec. */
+export type EtatDuRemboursement = "demande" | "effectue" | "echec";
+
+/** Une réservation annulée par son client, et son remboursement. */
+export type AnnulationAffichee = {
+  readonly creneau: DescriptionDeCreneau;
+  /** « le mercredi 10 mars 2027 à 10 h 16 » : l'heure du serveur à l'annulation. */
+  readonly annuleeLe: string;
+  readonly remboursement: EtatDuRemboursement;
+};
+
 /** Ce qu'est devenue une réservation payée qui n'est pas confirmée : le client lit pourquoi. */
 export type ReservationNonConfirmee =
   | {
       /** Payée après la fin de sa retenue, sur un créneau repris : l'acompte est rendu d'office. */
       readonly type: "paiement-tardif";
-      readonly remboursement: "demande" | "effectue" | "echec";
+      readonly remboursement: EtatDuRemboursement;
       readonly prenom: string;
       readonly creneau: DescriptionDeCreneau;
       /** « 13 h 22 » */
       readonly finDeRetenue: string;
       /** « le 9 mars 2027 à 13 h 24 » */
       readonly payeLe: string;
+    }
+  | {
+      /** Annulée par son client, au moins 24 h avant : l'acompte est remboursé. */
+      readonly type: "annulee";
+      readonly annulation: AnnulationAffichee;
     }
   | {
       /** Un remboursement non demandé ou une contestation : l'atelier décide. */
@@ -160,16 +186,35 @@ const REMBOURSEMENTS = {
   remboursement_en_cours: "demande",
   remboursee: "effectue",
   remboursement_echec: "echec",
-} as const;
+} as const satisfies Record<string, EtatDuRemboursement>;
+
+const estRemboursee = (etat: string): etat is keyof typeof REMBOURSEMENTS =>
+  etat in REMBOURSEMENTS;
+
+/** L'heure de l'annulation, lue au journal des opérations : c'est la pièce qui fait foi. */
+async function heureDeLAnnulation(db: Db, reference: string): Promise<Date> {
+  const [ligne] = await db
+    .select({ instant: journalOperations.instant })
+    .from(journalOperations)
+    .where(
+      and(
+        eq(journalOperations.reservation, reference),
+        eq(journalOperations.type, "annulation"),
+      ),
+    )
+    .limit(1);
+  return ligne.instant;
+}
 
 /** La dernière réservation payée de ce navigateur qui n'a pas abouti à une confirmation à venir. */
-async function nonConfirmeeDuNavigateur(
+export async function nonConfirmeeDuNavigateur(
   db: Db,
   cookieHache: string,
   maintenant: Date,
 ): Promise<ReservationNonConfirmee | null> {
   const [l] = await db
     .select({
+      id: reservations.id,
       etat: reservations.etat,
       motif: reservations.motifRemboursement,
       prenom: reservations.prenom,
@@ -195,13 +240,26 @@ async function nonConfirmeeDuNavigateur(
   if (!l?.prenom) return null;
   const creneau = decrireCreneau(l.creneau, maintenant);
   if (
+    l.motif === MOTIFS_DE_REMBOURSEMENT.annulationClient &&
+    estRemboursee(l.etat)
+  ) {
+    return {
+      type: "annulee",
+      annulation: {
+        creneau,
+        annuleeLe: ecrireLeJourEtLHeure(await heureDeLAnnulation(db, l.id)),
+        remboursement: REMBOURSEMENTS[l.etat],
+      },
+    };
+  }
+  if (
     l.motif === MOTIFS_DE_REMBOURSEMENT.paiementTardif &&
-    l.etat in REMBOURSEMENTS &&
+    estRemboursee(l.etat) &&
     l.acomptePayeLe
   ) {
     return {
       type: "paiement-tardif",
-      remboursement: REMBOURSEMENTS[l.etat as keyof typeof REMBOURSEMENTS],
+      remboursement: REMBOURSEMENTS[l.etat],
       prenom: l.prenom,
       creneau,
       finDeRetenue: ecrireHeureDe(l.retenueJusqua),

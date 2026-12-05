@@ -122,7 +122,8 @@ export async function lireTexteBorne(
   return Buffer.concat(morceaux).toString("utf8");
 }
 
-async function lireCorps(
+/** Un corps JSON d'objet, borné à TAILLE_MAX octets ; null s'il manque, déborde ou ne se lit pas. */
+export async function lireCorps(
   requete: Request,
 ): Promise<Record<string, unknown> | null> {
   if (!requete.headers.get("content-type")?.startsWith("application/json"))

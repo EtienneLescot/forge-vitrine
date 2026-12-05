@@ -191,6 +191,22 @@ export function designerJours(
   return `du ${premier} au ${dernier}`;
 }
 
+/** « Mardi au vendredi 9 h 30 – 18 h 30, samedi 9 h – 17 h » : les jours d'ouverture, en une ligne. */
+export function horairesEnUneLigne(horaires: readonly Horaire[]): string {
+  return capitaliser(
+    regrouperHoraires(horaires)
+      .filter((g) => g.plage !== null)
+      .map((g) => {
+        const jours =
+          g.jours.length > 2
+            ? `${g.jours[0]} au ${g.jours[g.jours.length - 1]}`
+            : designerJours(g.jours, "simple");
+        return `${jours} ${formaterPlage(g.plage)}`;
+      })
+      .join(", "),
+  );
+}
+
 // Coordonnées
 
 export type Coordonnees = {

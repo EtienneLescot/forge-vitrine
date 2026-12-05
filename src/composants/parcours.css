@@ -939,3 +939,33 @@
   font-size: var(--font-taille-petite);
   color: var(--color-texte-discret);
 }
+
+/* L'annulation : la réservation à annuler, et le refus à moins de 24 h */
+.parcours .annulation h1 {
+  font-size: var(--font-taille-titre-2);
+}
+
+.parcours .annulation .sous-titre {
+  margin: var(--space-2) 0 0;
+}
+
+.parcours .annulation .details,
+.parcours .refus .details {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+}
+
+.parcours .annulation .encadre,
+.parcours .refus .encadre {
+  margin-top: var(--space-5);
+  text-align: left;
+}
+
+.parcours .carte .note-heure {
+  justify-content: center;
+}
+
+.parcours button.bouton:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}

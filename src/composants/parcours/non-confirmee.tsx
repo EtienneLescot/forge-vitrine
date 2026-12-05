@@ -1,4 +1,7 @@
-import type { ReservationNonConfirmee } from "@/paiement/vues";
+import type {
+  AnnulationAffichee,
+  ReservationNonConfirmee,
+} from "@/paiement/vues";
 import { ACOMPTE, TELEPHONE_ATELIER } from "@/reservation/offre";
 import { Icone } from "../icones";
 
@@ -88,6 +91,63 @@ function PaiementTardif({
   );
 }
 
+/** Maquette 5b : la réservation annulée par son client, et où en est son remboursement. */
+export function ReservationAnnulee({
+  annulation: a,
+}: {
+  annulation: AnnulationAffichee;
+}) {
+  const echec = a.remboursement === "echec";
+  const etapes: Etape[] = [
+    { fait: true, texte: `Annulation enregistrée ${a.annuleeLe}` },
+  ];
+  if (echec) {
+    etapes.push({
+      fait: false,
+      texte:
+        "Le remboursement automatique n'a pas abouti : l'atelier vous rembourse par un autre moyen",
+    });
+  } else {
+    etapes.push(
+      {
+        fait: true,
+        texte:
+          a.remboursement === "effectue"
+            ? `Remboursement de ${ACOMPTE} € effectué par notre prestataire`
+            : `Remboursement de ${ACOMPTE} € demandé à notre prestataire : en cours`,
+      },
+      {
+        fait: false,
+        texte:
+          "Crédit sur votre relevé sous 5 à 10 jours ouvrés, selon votre banque",
+      },
+    );
+  }
+  return (
+    <section className="carte resultat" aria-labelledby="titre-annulee">
+      <div className="resultat-icone resultat-icone-ok" aria-hidden="true">
+        <Icone nom="ok" />
+      </div>
+      <h1 id="titre-annulee">Réservation annulée</h1>
+      <p className="intro">
+        Votre créneau du {a.creneau.dateCourte} à {a.creneau.heure} est libéré
+        {echec ? "." : ", et votre acompte vous est remboursé."}
+      </p>
+      <Chronologie etapes={etapes} />
+      {echec && (
+        <p className="note-centree">
+          Pour toute question, appelez l&apos;atelier au {TELEPHONE_ATELIER}.
+        </p>
+      )}
+      <div className="boutons">
+        <a className="bouton bouton-vert" href="/reserver">
+          Réserver un autre créneau
+        </a>
+      </div>
+    </section>
+  );
+}
+
 /** Ce qu'est devenue une réservation payée qui n'est pas confirmée, expliqué au client. */
 export function ReservationNonConfirmeeAffichee({
   reservation,
@@ -96,6 +156,8 @@ export function ReservationNonConfirmeeAffichee({
 }) {
   if (reservation.type === "paiement-tardif")
     return <PaiementTardif reservation={reservation} />;
+  if (reservation.type === "annulee")
+    return <ReservationAnnulee annulation={reservation.annulation} />;
   return (
     <section className="carte resultat" aria-labelledby="titre-non-confirmee">
       <div className="resultat-icone" aria-hidden="true">

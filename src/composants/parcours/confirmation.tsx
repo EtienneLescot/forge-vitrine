@@ -113,6 +113,14 @@ export function CarteDuLien({
                 "."}
           </p>
           {lien && <LienDAnnulation lien={lien} />}
+          {surMaReservation && (
+            <div className="boutons boutons-gauche">
+              <a className="bouton bouton-contour-vert" href="/annuler">
+                <Icone nom="retour" />
+                Annuler ma réservation
+              </a>
+            </div>
+          )}
         </>
       )}
       <div className="boutons boutons-gauche">
